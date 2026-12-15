@@ -6,6 +6,29 @@ import { api } from "@/components/academy/client";
 import { Blocks, Skeleton } from "@/components/academy/parts";
 import type { Block } from "@/lib/academy/types";
 
+function ChapterList({ courseSlug, chapters }: { courseSlug: string; chapters: Chapter[] }) {
+  return (
+    <div className="space-y-4">
+      {chapters.map((chapter) => (
+        <div key={chapter.slug}>
+          <p className="text-sm text-brand-hot">{chapter.title}</p>
+          <ul className="mt-2 space-y-1">
+            {chapter.lessons.map((lesson) => (
+              <li key={lesson.slug}>
+                <Link className={lesson.current ? "font-semibold" : "text-muted"} href={`/academy/learn/${courseSlug}/${lesson.slug}`}>
+                  {lesson.completed ? "✓ " : ""}
+                  {lesson.title}
+                  {lesson.locked ? " · נעול" : ""}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 type Chapter = {
   slug: string;
   title: string;
@@ -127,36 +150,17 @@ export function LessonScreen({ courseSlug, lessonSlug }: { courseSlug: string; l
     );
   }
 
+  const chapters = <ChapterList courseSlug={courseSlug} chapters={data.chapters} />;
+  const progressLabel = `${data.summary.completed}/${data.summary.total} · ${data.summary.percent}%`;
+
   return (
     <main className="grid gap-6 lg:grid-cols-[17rem_1fr]">
-      <aside className="academy-card h-fit lg:sticky lg:top-6">
-        <p className="text-sm text-muted">
-          {data.summary.completed}/{data.summary.total} · {data.summary.percent}%
-        </p>
+      <aside className="academy-card hidden h-fit lg:sticky lg:top-6 lg:block">
+        <p className="text-sm text-muted">{progressLabel}</p>
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
           <div className="h-full bg-brand-hot" style={{ width: `${data.summary.percent}%` }} />
         </div>
-        <div className="mt-4 space-y-4">
-          {data.chapters.map((chapter) => (
-            <div key={chapter.slug}>
-              <p className="text-sm text-brand-hot">{chapter.title}</p>
-              <ul className="mt-2 space-y-1">
-                {chapter.lessons.map((lesson) => (
-                  <li key={lesson.slug}>
-                    <Link
-                      className={lesson.current ? "font-semibold" : "text-muted"}
-                      href={`/academy/learn/${courseSlug}/${lesson.slug}`}
-                    >
-                      {lesson.completed ? "✓ " : ""}
-                      {lesson.title}
-                      {lesson.locked ? " · נעול" : ""}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
+        <div className="mt-4">{chapters}</div>
       </aside>
       <article>
         <p className="text-sm text-muted">
@@ -173,9 +177,6 @@ export function LessonScreen({ courseSlug, lessonSlug }: { courseSlug: string; l
           </div>
         ) : (
           <>
-            <button className="academy-btn secondary mt-4" type="button" onClick={() => mark(!data.completed)}>
-              {data.completed ? "סומן כהושלם" : "סיימתי את השיעור"}
-            </button>
             <div className="academy-video mt-6">
               {data.lesson.videoStatus === "ready" ? (
                 <video className="h-full w-full" controls preload="none" src={data.lesson.videoUrl}>
@@ -187,6 +188,13 @@ export function LessonScreen({ courseSlug, lessonSlug }: { courseSlug: string; l
                 <p className="max-w-md leading-7">הסרטון לשיעור הזה עדיין לא זמין. אפשר ללמוד מהטקסט, מההנחיות ומהתרגיל. כשהסרטון יופק הוא יופיע כאן.</p>
               )}
             </div>
+            <button className="academy-btn secondary mt-4" type="button" onClick={() => mark(!data.completed)}>
+              {data.completed ? "סומן כהושלם" : "סיימתי את השיעור"}
+            </button>
+            <details className="academy-chapters academy-card mt-4 lg:hidden">
+              <summary>תוכן הקורס · {progressLabel}</summary>
+              <div className="mt-4">{chapters}</div>
+            </details>
             <div className="mt-8">
               <Blocks blocks={data.lesson.blocks} />
             </div>

@@ -1,9 +1,26 @@
 .academy-frame {
-  margin-left: 4rem;
-  margin-right: 0.85rem;
-  width: auto;
-  padding-top: 10.5rem;
-  padding-bottom: 8.5rem;
+  margin-inline: auto;
+  width: min(1120px, calc(100% - 2rem));
+  padding-top: calc(1.15rem + env(safe-area-inset-top));
+  padding-bottom: calc(2.25rem + env(safe-area-inset-bottom));
+}
+
+/* Dev-only Next badge. It sits in the corner and covers academy cards. */
+body:has(.academy-root) nextjs-portal {
+  display: none !important;
+}
+
+/* The site header, social rail, and contact button are fixed on every page.
+   On academy phones they cover the lesson. Hide them only while an academy
+   page is on screen, and only below the tablet breakpoint. */
+@media (max-width: 767.98px) {
+  body:has(.academy-root) .hud-logo,
+  body:has(.academy-root) .hud-slate,
+  body:has(.academy-root) .social-rail,
+  body:has(.academy-root) .a11y-dock,
+  body:has(.academy-root) .scroll-progress {
+    display: none !important;
+  }
 }
 
 @media (min-width: 768px) {
@@ -17,7 +34,7 @@
 
 @media (min-width: 1024px) {
   .academy-frame {
-    padding-top: 15rem;
+    padding-top: 18.5rem;
   }
 }
 
@@ -114,4 +131,15 @@
     radial-gradient(circle at 20% 20%, rgba(139, 92, 246, 0.28), transparent 42%),
     #100c18;
   padding: 1.5rem;
+}
+
+.academy-chapters summary {
+  cursor: pointer;
+  min-height: 2.75rem;
+  font-weight: 600;
+  list-style: none;
+}
+
+.academy-chapters summary::-webkit-details-marker {
+  display: none;
 }
