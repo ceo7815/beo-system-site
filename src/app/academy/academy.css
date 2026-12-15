@@ -1,0 +1,117 @@
+.academy-frame {
+  margin-left: 4rem;
+  margin-right: 0.85rem;
+  width: auto;
+  padding-top: 10.5rem;
+  padding-bottom: 8.5rem;
+}
+
+@media (min-width: 768px) {
+  .academy-frame {
+    margin-inline: auto;
+    width: min(1120px, calc(100% - 5rem));
+    padding-top: 13rem;
+    padding-bottom: 6rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .academy-frame {
+    padding-top: 15rem;
+  }
+}
+
+.academy-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 1.75rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.academy-nav a[aria-current="page"],
+.academy-nav a:hover {
+  color: var(--fg);
+}
+
+.academy-kicker {
+  color: var(--brand-hot);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+}
+
+.academy-card {
+  border: 1px solid var(--line);
+  border-radius: 1.5rem;
+  background: rgba(13, 10, 20, 0.72);
+  padding: 1.25rem;
+}
+
+.academy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  border-radius: 1rem;
+  padding: 0.7rem 1.2rem;
+  background: var(--brand);
+  color: white;
+  font-weight: 600;
+}
+
+.academy-btn:hover {
+  background: var(--brand-hot);
+}
+
+.academy-btn.secondary {
+  background: transparent;
+  color: var(--fg);
+  border: 1px solid var(--line);
+}
+
+.academy-skel {
+  border-radius: 0.9rem;
+  background: linear-gradient(90deg, rgba(243, 238, 248, 0.04), rgba(243, 238, 248, 0.12), rgba(243, 238, 248, 0.04));
+  background-size: 200% 100%;
+  animation: academy-shimmer 1.2s ease-in-out infinite;
+}
+
+@keyframes academy-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .academy-skel {
+    animation: none;
+  }
+}
+
+.academy-prompt {
+  white-space: pre-wrap;
+  border-radius: 1rem;
+  border: 1px solid var(--line);
+  background: #100c18;
+  padding: 1rem;
+  line-height: 1.7;
+}
+
+.academy-video {
+  aspect-ratio: 16 / 9;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  border-radius: 1.25rem;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(circle at 20% 20%, rgba(139, 92, 246, 0.28), transparent 42%),
+    #100c18;
+  padding: 1.5rem;
+}

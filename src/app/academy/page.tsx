@@ -1,0 +1,115 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { JsonLd } from "@/components/seo/json-ld";
+import { LivePrice } from "@/components/academy/client";
+import { courses, toPublicCourse } from "@/lib/academy/content";
+import { defaultBundles } from "@/lib/academy/defaults";
+import { pageMetadata, breadcrumbJsonLd } from "@/lib/seo";
+import { formatIls } from "@/lib/academy/money";
+
+const title = "אקדמיית AI";
+const description =
+  "אקדמיית ביו סיסטם: שישה קורסים בעברית על צ'אט, אוטומציה, סוכנים, תמונות, וידאו ובניית מוצר עם AI. שיעורים כתובים, תרגיל, בוחן ותשלום בשקלים.";
+
+export const metadata: Metadata = pageMetadata({ title, description, path: "/academy" });
+
+const steps = [
+  { n: "01", title: "קורס כתוב", body: "כל שיעור הוא טקסט מלא, עם דוגמה, הנחיות להעתקה ותרגיל. הסרטון יתווסף כשיופק." },
+  { n: "02", title: "תרגול ובוחן", body: "בסוף כל מודול יש בוחן שנבדק מיד. התשובות הנכונות נשמרות בחשבון." },
+  { n: "03", title: "רכישה באתר", body: "משלמים בשקלים. אחרי אישור התשלום הקורס נפתח בחשבון, בלי מייל ידני." },
+  { n: "04", title: "המשך מהשיעור האחרון", body: "ההתקדמות נשמרת. חוזרים לשיעור שבו עצרתם." },
+];
+
+const faq = [
+  { q: "האם השיעורים כוללים וידאו?", a: "כרגע כל שיעור כתוב במלואו. נגן הווידאו מופיע בכל שיעור ואומר במפורש אם הסרטון עדיין לא הופק. כשיהיה קובץ אמיתי הוא יוצג שם, עם כתוביות בעברית." },
+  { q: "אפשר לקרוא לפני שמשלמים?", a: "כן. בכל קורס פתוחים שני שיעורים ראשונים, כולל ההנחיות והתרגיל שלהם." },
+  { q: "איך נפתחת הגישה?", a: "נרשמים, משלמים באתר, והקורס נוסף לחשבון אחרי שהתשלום מאושר. מי שלא רכש לא מקבל את גוף השיעור." },
+  { q: "יש קופון או חבילה?", a: "יש חבילות של כמה קורסים, ואפשר להזין קופון בקופה. הקופון נבדק בשרת, כולל תוקף ומכסת שימוש." },
+];
+
+export default function AcademyHomePage() {
+  const cards = courses.map((course) => toPublicCourse(course));
+  return (
+    <main>
+      <JsonLd data={breadcrumbJsonLd([{ name: "אקדמיה", path: "/academy" }])} />
+      <p className="academy-kicker">BEO ACADEMY</p>
+      <h1 className="mt-4 max-w-3xl text-4xl font-semibold leading-tight md:text-6xl">אקדמיית AI של ביו סיסטם</h1>
+      <p className="mt-5 max-w-2xl text-lg leading-8 text-muted">
+        שישה קורסים בעברית, מהשיחה הראשונה ועד סוכן, תמונה, סרטון ומוצר. בלי המלצות מומצאות ובלי מספר תלמידים. רואים שני שיעורים, ואז מחליטים.
+      </p>
+      <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+        <Link className="academy-btn" href="#courses">
+          לקורסים
+        </Link>
+        <Link className="academy-btn secondary" href="/academy/signup">
+          פתיחת חשבון
+        </Link>
+      </div>
+
+      <section id="courses" className="mt-16 scroll-mt-28">
+        <h2 className="text-3xl font-semibold">הקורסים</h2>
+        <div className="mt-6 grid gap-4 md:grid-cols-2">
+          {cards.map((course, index) => (
+            <article key={course.slug} className="academy-card flex flex-col">
+              <p className="text-sm text-brand-hot">
+                {String(index + 1).padStart(2, "0")} · {course.level}
+              </p>
+              <h3 className="mt-3 text-2xl font-semibold leading-snug">
+                <Link href={`/academy/courses/${course.slug}`}>{course.title}</Link>
+              </h3>
+              <p className="mt-3 flex-1 text-muted leading-7">{course.subtitle}</p>
+              <p className="mt-3 text-sm text-muted">
+                {course.moduleCount} מודולים · {course.lessonCount} שיעורים
+              </p>
+              <LivePrice slug={course.slug} priceIls={course.priceIls} compareAtIls={course.compareAtIls} />
+              <Link className="academy-btn mt-4 w-full sm:w-fit" href={`/academy/courses/${course.slug}`}>
+                לעמוד הקורס
+              </Link>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section id="bundles" className="mt-16 scroll-mt-28">
+        <h2 className="text-3xl font-semibold">חבילות</h2>
+        <div className="mt-6 grid gap-4 lg:grid-cols-3">
+          {defaultBundles.map((bundle) => (
+            <article key={bundle.slug} className="academy-card">
+              <h3 className="text-xl font-semibold">{bundle.title}</h3>
+              <p className="mt-3 text-muted leading-7">{bundle.description}</p>
+              <p className="mt-4 text-2xl font-semibold">{formatIls(bundle.priceIls)}</p>
+              <Link className="academy-btn mt-4 w-full" href={`/academy/checkout?bundle=${bundle.slug}`}>
+                לרכישת החבילה
+              </Link>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="mt-16">
+        <h2 className="text-3xl font-semibold">איך לומדים</h2>
+        <ol className="mt-6 grid gap-4 md:grid-cols-2">
+          {steps.map((step) => (
+            <li key={step.n} className="academy-card">
+              <p className="text-brand-hot">{step.n}</p>
+              <h3 className="mt-2 text-xl font-semibold">{step.title}</h3>
+              <p className="mt-2 leading-7 text-muted">{step.body}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="mt-16">
+        <h2 className="text-3xl font-semibold">שאלות</h2>
+        <div className="mt-6 space-y-3">
+          {faq.map((item) => (
+            <details key={item.q} className="academy-card">
+              <summary className="cursor-pointer text-lg font-semibold">{item.q}</summary>
+              <p className="mt-3 leading-7 text-muted">{item.a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+    </main>
+  );
+}

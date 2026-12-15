@@ -1,0 +1,679 @@
+import { readSession, signSession, verifyPassword, hashPassword, dummyPasswordHash } from "./crypto";
+import { courses, getCourse, toPublicCourse } from "./content";
+import { findLesson, presentLesson, progressSummary, canReadLesson } from "./access";
+import { gradeQuiz, publicQuestions } from "./grade";
+import { buildQuote, createPendingOrder } from "./commerce";
+import { purchaseEmail, sendMail } from "./email";
+import { sendMetaEvent } from "./meta";
+import {
+  parseCardcomWebhook,
+  parseStripeWebhook,
+  paymentProvider,
+  startCheckout,
+  verifyTestSignature,
+} from "./payments";
+import { getStore, toPublicUser, type MemoryStore } from "./store";
+import type { Coupon, QuizQuestion } from "./types";
+
+const WINDOW_MS = 15 * 60 * 1000;
+const LIMIT = 12;
+const hits = new Map<string, number[]>();
+
+function rateLimit(request: Request): boolean {
+  if (process.env.NODE_ENV === "test") return false;
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const now = Date.now();
+  const recent = (hits.get(ip) || []).filter((stamp) => now - stamp < WINDOW_MS);
+  recent.push(now);
+  hits.set(ip, recent);
+  return recent.length > LIMIT;
+}
+
+function json(data: unknown, status = 200, extra?: HeadersInit): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "private, no-store",
+      ...Object.fromEntries(new Headers(extra).entries()),
+    },
+  });
+}
+
+function cookieHeader(token: string): string {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  return `academy_session=${token}; Path=/academy; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}${secure}`;
+}
+
+function clearCookie(): string {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  return `academy_session=; Path=/academy; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
+}
+
+function readCookie(request: Request, name: string): string | null {
+  const raw = request.headers.get("cookie") || "";
+  for (const part of raw.split(";")) {
+    const [key, ...rest] = part.trim().split("=");
+    if (key === name) return decodeURIComponent(rest.join("="));
+  }
+  return null;
+}
+
+async function currentUser(request: Request) {
+  const store = await getStore();
+  const id = readSession(readCookie(request, "academy_session"));
+  if (!id) return { store, user: null };
+  const user = await store.findUserById(id);
+  return { store, user };
+}
+
+function sameOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return true;
+  const host = request.headers.get("host");
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+async function readJson(request: Request): Promise<Record<string, unknown>> {
+  const text = await request.text();
+  if (!text) return {};
+  const parsed = JSON.parse(text) as unknown;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("json");
+  return parsed as Record<string, unknown>;
+}
+
+function emailOk(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+function asCoupon(body: Record<string, unknown>, existing?: Coupon): Omit<Coupon, "id" | "uses"> | null {
+  const code = String(body.code || existing?.code || "").trim().toUpperCase();
+  const kind = body.kind === "fixed" || body.kind === "percent" ? body.kind : existing?.kind;
+  const amount = Number(body.amount ?? existing?.amount);
+  if (!code || (kind !== "percent" && kind !== "fixed") || !Number.isFinite(amount)) return null;
+  if (kind === "percent" && (amount <= 0 || amount > 100)) return null;
+  if (kind === "fixed" && amount <= 0) return null;
+  const courseSlugs = Array.isArray(body.courseSlugs)
+    ? body.courseSlugs.map((item) => String(item)).filter(Boolean)
+    : body.courseSlugs === null
+      ? null
+      : (existing?.courseSlugs ?? null);
+  return {
+    code,
+    kind,
+    amount: Math.round(amount),
+    expiresAt: body.expiresAt === null ? null : typeof body.expiresAt === "string" ? body.expiresAt : (existing?.expiresAt ?? null),
+    maxUses: body.maxUses === null ? null : body.maxUses === undefined ? (existing?.maxUses ?? null) : Number(body.maxUses),
+    courseSlugs,
+    active: body.active === undefined ? (existing?.active ?? true) : Boolean(body.active),
+  };
+}
+
+async function grantPaid(store: MemoryStore, orderId: string, providerRef: string, request: Request) {
+  const result = await store.markOrderPaid(orderId, providerRef);
+  if (!result.alreadyPaid) {
+    const user = await store.findUserById(result.order.userId);
+    if (user) {
+      const titles = result.order.items.map((item) => item.title);
+      const message = purchaseEmail({ name: user.name, titles, totalIls: result.order.totalIls });
+      message.to = user.email;
+      try {
+        await sendMail(message);
+      } catch {
+        /* access stays granted even if mail fails */
+      }
+    }
+    try {
+      await sendMetaEvent({
+        eventName: "Purchase",
+        eventId: result.order.eventId,
+        eventSourceUrl: new URL(request.url).origin + "/academy/checkout/return",
+        value: result.order.totalIls,
+        currency: "ILS",
+        contentIds: result.order.courseSlugs,
+        email: user?.email,
+        clientIp: request.headers.get("x-forwarded-for"),
+        userAgent: request.headers.get("user-agent"),
+      });
+    } catch {
+      /* tracking must not block access */
+    }
+  }
+  return result;
+}
+
+function safeDownloadPath(courseSlug: string, file: string): string | null {
+  if (!/^[\w-]+$/.test(courseSlug) || !/^[\w.-]+$/.test(file) || file.includes("..")) return null;
+  return `${courseSlug}/${file}`;
+}
+
+export async function handleAcademyApi(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  const parts = url.pathname.replace(/^\/academy\/api\/?/, "").split("/").filter(Boolean);
+  const method = request.method.toUpperCase();
+  const webhook = parts[0] === "webhooks";
+
+  if (!webhook && method !== "GET" && method !== "HEAD" && !sameOrigin(request)) {
+    return json({ error: "הבקשה נחסמה" }, 403);
+  }
+
+  try {
+    if (parts[0] === "auth" && parts[1] === "signup" && method === "POST") {
+      if (rateLimit(request)) return json({ error: "יותר מדי ניסיונות. נסו שוב בעוד כמה דקות." }, 429);
+      const body = await readJson(request);
+      const name = String(body.name || "").trim();
+      const email = String(body.email || "").trim().toLowerCase();
+      const password = String(body.password || "");
+      if (name.length < 2 || name.length > 80) return json({ error: "השם קצר מדי" }, 400);
+      if (!emailOk(email)) return json({ error: "האימייל לא תקין" }, 400);
+      if (password.length < 8 || password.length > 200) return json({ error: "הסיסמה צריכה לפחות 8 תווים" }, 400);
+      const store = await getStore();
+      try {
+        const user = await store.createUser({
+          name,
+          email,
+          passwordHash: await hashPassword(password),
+          role: "student",
+        });
+        return json({ user: toPublicUser(user) }, 201, { "set-cookie": cookieHeader(signSession(user.id)) });
+      } catch (error) {
+        if (error instanceof Error && error.message === "email-taken") return json({ error: "האימייל כבר רשום" }, 409);
+        throw error;
+      }
+    }
+
+    if (parts[0] === "auth" && parts[1] === "login" && method === "POST") {
+      if (rateLimit(request)) return json({ error: "יותר מדי ניסיונות. נסו שוב בעוד כמה דקות." }, 429);
+      const body = await readJson(request);
+      const email = String(body.email || "").trim().toLowerCase();
+      const password = String(body.password || "");
+      const store = await getStore();
+      const user = await store.findUserByEmail(email);
+      const hash = user?.passwordHash || (await dummyPasswordHash());
+      const match = await verifyPassword(password, hash);
+      if (!user || !match) return json({ error: "אימייל או סיסמה לא נכונים" }, 401);
+      return json({ user: toPublicUser(user) }, 200, { "set-cookie": cookieHeader(signSession(user.id)) });
+    }
+
+    if (parts[0] === "auth" && parts[1] === "logout" && method === "POST") {
+      return json({ ok: true }, 200, { "set-cookie": clearCookie() });
+    }
+
+    if (parts[0] === "auth" && parts[1] === "me" && method === "GET") {
+      const { user } = await currentUser(request);
+      return json({ user: user ? toPublicUser(user) : null });
+    }
+
+    if (parts[0] === "catalog" && method === "GET") {
+      const store = await getStore();
+      const bundles = (await store.listBundles()).filter((bundle) => bundle.active);
+      const coursePayload = await Promise.all(
+        courses.map(async (course) => {
+          const override = await store.getPrice(course.slug);
+          return toPublicCourse(
+            course,
+            override ? { priceIls: override.priceIls, compareAtIls: override.compareAtIls } : undefined,
+          );
+        }),
+      );
+      return json({ courses: coursePayload, bundles });
+    }
+
+    if (parts[0] === "checkout" && parts[1] === "quote" && method === "POST") {
+      const body = await readJson(request);
+      const store = await getStore();
+      const quote = await buildQuote(store, {
+        courseSlug: stringOrNull(body.courseSlug),
+        bundleSlug: stringOrNull(body.bundleSlug),
+        couponCode: stringOrNull(body.couponCode),
+      });
+      return json({ quote });
+    }
+
+    if (parts[0] === "checkout" && method === "POST" && parts.length === 1) {
+      const { store, user } = await currentUser(request);
+      if (!user) return json({ error: "צריך להתחבר לפני תשלום" }, 401);
+      const body = await readJson(request);
+      const provider = paymentProvider();
+      try {
+        const created = await createPendingOrder(store, {
+          userId: user.id,
+          courseSlug: stringOrNull(body.courseSlug),
+          bundleSlug: stringOrNull(body.bundleSlug),
+          couponCode: stringOrNull(body.couponCode),
+          provider,
+          idempotencyKey: stringOrNull(body.idempotencyKey) || undefined,
+        });
+        const start = await startCheckout(created.order, request.url);
+        if (!created.reused && start.providerRef) {
+          created.order.providerRef = start.providerRef;
+        }
+        try {
+          await sendMetaEvent({
+            eventName: "InitiateCheckout",
+            eventId: created.order.eventId,
+            eventSourceUrl: new URL(request.url).origin + "/academy/checkout",
+            value: created.order.totalIls,
+            currency: "ILS",
+            contentIds: created.order.courseSlugs,
+            email: user.email,
+            clientIp: request.headers.get("x-forwarded-for"),
+            userAgent: request.headers.get("user-agent"),
+          });
+        } catch {
+          /* ignore tracking failure */
+        }
+        return json({
+          orderId: created.order.id,
+          eventId: created.order.eventId,
+          totalIls: created.order.totalIls,
+          currency: "ILS",
+          redirectUrl: start.redirectUrl,
+          provider: start.provider,
+          reused: created.reused,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "checkout";
+        if (message === "cardcom-not-configured" || message === "stripe-not-configured") {
+          return json({ error: "ספק הסליקה לא הוגדר בשרת" }, 501);
+        }
+        return json({ error: message === "quote-invalid" ? "אי אפשר לחשב את ההזמנה" : "אי אפשר לפתוח תשלום" }, 400);
+      }
+    }
+
+    if (parts[0] === "orders" && parts[1] && method === "GET") {
+      const { store, user } = await currentUser(request);
+      if (!user) return json({ error: "צריך להתחבר" }, 401);
+      const order = await store.findOrder(parts[1]);
+      if (!order || (order.userId !== user.id && user.role !== "admin")) return json({ error: "ההזמנה לא נמצאה" }, 404);
+      return json({
+        order: {
+          id: order.id,
+          status: order.status,
+          totalIls: order.totalIls,
+          currency: order.currency,
+          items: order.items,
+          courseSlugs: order.courseSlugs,
+          eventId: order.eventId,
+          paidAt: order.paidAt,
+        },
+      });
+    }
+
+    if (webhook && parts[1] === "test" && method === "POST") {
+      const body = await readJson(request);
+      const orderId = String(body.orderId || "");
+      const sig = String(body.sig || "");
+      if (!verifyTestSignature(orderId, sig)) return json({ error: "חתימה לא תקינה" }, 401);
+      const store = await getStore();
+      const result = await grantPaid(store, orderId, `test_${orderId}`, request);
+      return json({ ok: true, alreadyPaid: result.alreadyPaid, status: result.order.status });
+    }
+
+    if (webhook && parts[1] === "cardcom" && method === "POST") {
+      const parsed = await parseCardcomWebhook(request);
+      const store = await getStore();
+      if (parsed.status !== "paid") {
+        await store.markOrderStatus(parsed.orderId, "failed", parsed.providerRef);
+        return json({ ok: true, status: "failed" });
+      }
+      const result = await grantPaid(store, parsed.orderId, parsed.providerRef, request);
+      return json({ ok: true, alreadyPaid: result.alreadyPaid });
+    }
+
+    if (webhook && parts[1] === "stripe" && method === "POST") {
+      const parsed = await parseStripeWebhook(request);
+      const store = await getStore();
+      if (parsed.status !== "paid") {
+        await store.markOrderStatus(parsed.orderId, "failed", parsed.providerRef);
+        return json({ ok: true, status: "failed" });
+      }
+      const result = await grantPaid(store, parsed.orderId, parsed.providerRef, request);
+      return json({ ok: true, alreadyPaid: result.alreadyPaid });
+    }
+
+    if (parts[0] === "meta" && method === "POST") {
+      const body = await readJson(request);
+      const eventName = String(body.eventName || "");
+      const eventId = String(body.eventId || "");
+      if (!eventId || !["PageView", "ViewContent", "InitiateCheckout", "Purchase"].includes(eventName)) {
+        return json({ skipped: true });
+      }
+      const result = await sendMetaEvent({
+        eventName: eventName as "PageView" | "ViewContent" | "InitiateCheckout" | "Purchase",
+        eventId,
+        eventSourceUrl: typeof body.eventSourceUrl === "string" ? body.eventSourceUrl : undefined,
+        value: typeof body.value === "number" ? body.value : undefined,
+        currency: "ILS",
+        contentIds: Array.isArray(body.contentIds) ? body.contentIds.map(String) : undefined,
+        contentName: typeof body.contentName === "string" ? body.contentName : undefined,
+        clientIp: request.headers.get("x-forwarded-for"),
+        userAgent: request.headers.get("user-agent"),
+      });
+      return json(result);
+    }
+
+    if (parts[0] === "learn" && parts[1] && method === "GET" && parts.length === 2) {
+      return learnCourse(request, parts[1]);
+    }
+
+    if (parts[0] === "learn" && parts[1] && parts[2] && method === "GET" && parts.length === 3) {
+      return learnLesson(request, parts[1], parts[2]);
+    }
+
+    if (parts[0] === "learn" && parts[1] && parts[2] && parts[3] === "progress" && method === "POST") {
+      const { store, user } = await currentUser(request);
+      if (!user) return json({ error: "צריך להתחבר" }, 401);
+      const course = getCourse(parts[1]);
+      const found = course ? findLesson(course, parts[2]) : null;
+      if (!course || !found) return json({ error: "השיעור לא נמצא" }, 404);
+      const entitled = await store.hasEntitlement(user.id, course.slug);
+      if (!canReadLesson(found.lesson, entitled)) return json({ error: "אין גישה לשיעור" }, 403);
+      const body = await readJson(request);
+      const row = await store.upsertProgress({
+        userId: user.id,
+        courseSlug: course.slug,
+        lessonSlug: found.lesson.slug,
+        completed: Boolean(body.completed),
+      });
+      return json({ progress: row, summary: progressSummary(course, await store.listProgress(user.id, course.slug)) });
+    }
+
+    if (parts[0] === "learn" && parts[1] && parts[2] && parts[3] === "exercise" && method === "POST") {
+      const { store, user } = await currentUser(request);
+      if (!user) return json({ error: "צריך להתחבר" }, 401);
+      const course = getCourse(parts[1]);
+      const found = course ? findLesson(course, parts[2]) : null;
+      if (!course || !found) return json({ error: "השיעור לא נמצא" }, 404);
+      const entitled = await store.hasEntitlement(user.id, course.slug);
+      if (!canReadLesson(found.lesson, entitled)) return json({ error: "אין גישה לשיעור" }, 403);
+      const body = await readJson(request);
+      const text = String(body.text || "").slice(0, 8000);
+      const note = await store.saveExercise({ userId: user.id, courseSlug: course.slug, lessonSlug: found.lesson.slug, text });
+      return json({ exercise: { text: note.text, updatedAt: note.updatedAt } });
+    }
+
+    if (parts[0] === "learn" && parts[1] && parts[2] === "quiz" && parts[3] && method === "POST") {
+      const { store, user } = await currentUser(request);
+      if (!user) return json({ error: "צריך להתחבר" }, 401);
+      const course = getCourse(parts[1]);
+      const courseModule = course?.modules.find((item) => item.slug === parts[3]);
+      if (!course || !courseModule) return json({ error: "הבוחן לא נמצא" }, 404);
+      if (!(await store.hasEntitlement(user.id, course.slug))) return json({ error: "הבוחן נפתח אחרי רכישה" }, 403);
+      const body = await readJson(request);
+      const answers = Array.isArray(body.answers) ? body.answers.map((item) => Number(item)) : [];
+      const graded = gradeQuiz(courseModule.quiz.questions, answers);
+      const attempt = await store.addQuizAttempt({
+        userId: user.id,
+        courseSlug: course.slug,
+        moduleSlug: courseModule.slug,
+        score: graded.score,
+        total: graded.total,
+        answers,
+      });
+      return json({ attemptId: attempt.id, ...graded });
+    }
+
+    if (parts[0] === "downloads" && parts[1] && parts[2] && method === "GET") {
+      return sendDownload(request, decodeURIComponent(parts[1]), decodeURIComponent(parts[2]));
+    }
+
+    if (parts[0] === "admin") {
+      const { store, user } = await currentUser(request);
+      if (!user || user.role !== "admin") return json({ error: "אין הרשאת ניהול" }, 403);
+      return admin(request, store, parts.slice(1), method);
+    }
+
+    return json({ error: "לא נמצא" }, 404);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "error";
+    if (message === "order-missing") return json({ error: "ההזמנה לא נמצאה" }, 404);
+    if (message === "coupon-exhausted" || message === "coupon-expired" || message === "coupon-invalid") {
+      return json({ error: "הקופון כבר לא ניתן למימוש" }, 409);
+    }
+    if (message.includes("signature") || message.includes("not-configured")) {
+      return json({ error: "אימות הספק נכשל" }, 401);
+    }
+    return json({ error: "שגיאה בשרת האקדמיה" }, 500);
+  }
+}
+
+function stringOrNull(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
+async function learnCourse(request: Request, slug: string): Promise<Response> {
+  const course = getCourse(slug);
+  if (!course) return json({ error: "הקורס לא נמצא" }, 404);
+  const { store, user } = await currentUser(request);
+  const entitled = user ? await store.hasEntitlement(user.id, course.slug) : false;
+  const rows = user ? await store.listProgress(user.id, course.slug) : [];
+  const summary = progressSummary(course, rows);
+  const done = new Set(rows.filter((row) => row.completed).map((row) => row.lessonSlug));
+  const lessons = course.modules.flatMap((module) =>
+    module.lessons.map((lesson) => ({
+      moduleSlug: module.slug,
+      moduleTitle: module.title,
+      slug: lesson.slug,
+      title: lesson.title,
+      summary: lesson.summary,
+      minutes: lesson.minutes,
+      preview: lesson.preview,
+      locked: !canReadLesson(lesson, entitled),
+      completed: done.has(lesson.slug),
+    })),
+  );
+  const quizzes = entitled
+    ? await Promise.all(
+        course.modules.map(async (module) => {
+          const attempts = user ? await store.listQuizAttempts(user.id, course.slug, module.slug) : [];
+          const best = attempts.reduce((max, attempt) => Math.max(max, attempt.score), 0);
+          return {
+            moduleSlug: module.slug,
+            title: module.quiz.title,
+            questions: publicQuestions(module.quiz.questions as QuizQuestion[]),
+            attempts: attempts.length,
+            bestScore: attempts.length ? best : null,
+            total: module.quiz.questions.length,
+          };
+        }),
+      )
+    : [];
+  return json({
+    course: toPublicCourse(course),
+    entitled,
+    summary,
+    lessons,
+    quizzes,
+    finalProject: course.finalProject,
+  });
+}
+
+async function learnLesson(request: Request, courseSlug: string, lessonSlug: string): Promise<Response> {
+  const course = getCourse(courseSlug);
+  const found = course ? findLesson(course, lessonSlug) : null;
+  if (!course || !found) return json({ error: "השיעור לא נמצא" }, 404);
+  const { store, user } = await currentUser(request);
+  const entitled = user ? await store.hasEntitlement(user.id, course.slug) : false;
+  const allowed = canReadLesson(found.lesson, entitled);
+  const exercise = allowed && user ? await store.findExercise(user.id, course.slug, found.lesson.slug) : null;
+  const rows = user ? await store.listProgress(user.id, course.slug) : [];
+  const row = rows.find((item) => item.lessonSlug === found.lesson.slug);
+  const order = course.modules.flatMap((module) => module.lessons.map((lesson) => lesson.slug));
+  const index = order.indexOf(found.lesson.slug);
+  const isLastInModule = found.module.lessons.at(-1)?.slug === found.lesson.slug;
+  const attempts =
+    entitled && user && isLastInModule ? await store.listQuizAttempts(user.id, course.slug, found.module.slug) : [];
+  return json({
+    course: { slug: course.slug, title: course.title },
+    module: { slug: found.module.slug, title: found.module.title },
+    lesson: presentLesson(found.lesson, course.slug, allowed),
+    entitled,
+    completed: Boolean(row?.completed),
+    exercise: exercise ? { text: exercise.text, updatedAt: exercise.updatedAt } : null,
+    prevSlug: index > 0 ? order[index - 1] : null,
+    nextSlug: index >= 0 && index < order.length - 1 ? order[index + 1] : null,
+    isLastInModule,
+    summary: progressSummary(course, rows),
+    chapters: course.modules.map((module) => ({
+      slug: module.slug,
+      title: module.title,
+      lessons: module.lessons.map((lesson) => ({
+        slug: lesson.slug,
+        title: lesson.title,
+        locked: !canReadLesson(lesson, entitled),
+        completed: rows.some((item) => item.lessonSlug === lesson.slug && item.completed),
+        current: lesson.slug === found.lesson.slug,
+      })),
+    })),
+    quiz:
+      entitled && isLastInModule
+        ? {
+            moduleSlug: found.module.slug,
+            title: found.module.quiz.title,
+            questions: publicQuestions(found.module.quiz.questions),
+            attempts: attempts.length,
+            bestScore: attempts.length ? Math.max(...attempts.map((attempt) => attempt.score)) : null,
+            total: found.module.quiz.questions.length,
+          }
+        : null,
+  });
+}
+
+async function sendDownload(request: Request, courseSlug: string, file: string): Promise<Response> {
+  const relative = safeDownloadPath(courseSlug, file);
+  if (!relative) return json({ error: "קובץ לא תקין" }, 400);
+  const course = getCourse(courseSlug);
+  if (!course) return json({ error: "הקורס לא נמצא" }, 404);
+  const lessonSlug = file.replace(/-(prompts|checklist|template)\.md$/, "");
+  const found = findLesson(course, lessonSlug);
+  if (!found) return json({ error: "הקובץ לא נמצא" }, 404);
+  const { store, user } = await currentUser(request);
+  const entitled = user ? await store.hasEntitlement(user.id, course.slug) : false;
+  if (!canReadLesson(found.lesson, entitled)) return json({ error: "אין גישה לקובץ" }, 403);
+  const { readFile } = await import("node:fs/promises");
+  const { join } = await import("node:path");
+  const full = join(process.cwd(), "content", "academy", "downloads", courseSlug, file);
+  try {
+    const body = await readFile(full);
+    return new Response(body, {
+      headers: {
+        "content-type": "text/markdown; charset=utf-8",
+        "content-disposition": `attachment; filename="${file}"`,
+        "cache-control": "private, no-store",
+      },
+    });
+  } catch {
+    return json({ error: "הקובץ עוד לא הוכן" }, 404);
+  }
+}
+
+async function admin(request: Request, store: MemoryStore, parts: string[], method: string): Promise<Response> {
+  if (parts[0] === "orders" && method === "GET") {
+    const url = new URL(request.url);
+    const page = await store.listOrders(Number(url.searchParams.get("page") || 1), 20);
+    const users = await Promise.all(page.items.map((order) => store.findUserById(order.userId)));
+    return json({
+      ...page,
+      items: page.items.map((order, index) => ({
+        id: order.id,
+        status: order.status,
+        totalIls: order.totalIls,
+        currency: order.currency,
+        items: order.items,
+        couponCode: order.couponCode,
+        provider: order.provider,
+        createdAt: order.createdAt,
+        paidAt: order.paidAt,
+        student: users[index] ? { email: users[index]?.email, name: users[index]?.name } : null,
+      })),
+    });
+  }
+  if (parts[0] === "students" && method === "GET") {
+    const url = new URL(request.url);
+    const page = await store.listUsers(Number(url.searchParams.get("page") || 1), 20);
+    const items = await Promise.all(
+      page.items.map(async (student) => ({
+        ...student,
+        courses: (await store.listEntitlements(student.id)).map((row) => row.courseSlug),
+      })),
+    );
+    return json({ ...page, items });
+  }
+  if (parts[0] === "state" && method === "GET") {
+    const prices = await Promise.all(
+      courses.map(async (course) => {
+        const override = await store.getPrice(course.slug);
+        return {
+          slug: course.slug,
+          title: course.title,
+          priceIls: override?.priceIls ?? course.priceIls,
+          compareAtIls: override ? override.compareAtIls : course.compareAtIls,
+          catalogPriceIls: course.priceIls,
+        };
+      }),
+    );
+    return json({
+      prices,
+      coupons: await store.listCoupons(),
+      bundles: await store.listBundles(),
+    });
+  }
+  if (parts[0] === "prices" && method === "PUT") {
+    const body = await readJson(request);
+    const courseSlug = String(body.courseSlug || "");
+    const priceIls = Number(body.priceIls);
+    if (!getCourse(courseSlug) || !Number.isInteger(priceIls) || priceIls < 0 || priceIls > 100000) {
+      return json({ error: "מחיר לא תקין" }, 400);
+    }
+    const compareAtIls = body.compareAtIls === null || body.compareAtIls === "" ? null : Number(body.compareAtIls);
+    await store.setPrice({ courseSlug, priceIls, compareAtIls: Number.isFinite(compareAtIls) ? compareAtIls : null });
+    return json({ ok: true });
+  }
+  if (parts[0] === "coupons" && method === "POST") {
+    const body = await readJson(request);
+    const coupon = asCoupon(body);
+    if (!coupon || (coupon.maxUses !== null && (!Number.isFinite(coupon.maxUses) || coupon.maxUses < 1))) {
+      return json({ error: "קופון לא תקין" }, 400);
+    }
+    const saved = await store.upsertCoupon(coupon);
+    return json({ coupon: saved });
+  }
+  if (parts[0] === "coupons" && parts[1] && method === "DELETE") {
+    await store.deleteCoupon(parts[1]);
+    return json({ ok: true });
+  }
+  if (parts[0] === "bundles" && method === "POST") {
+    const body = await readJson(request);
+    const slug = String(body.slug || "").trim();
+    const title = String(body.title || "").trim();
+    const description = String(body.description || "").trim();
+    const priceIls = Number(body.priceIls);
+    const courseSlugs = Array.isArray(body.courseSlugs) ? body.courseSlugs.map(String) : [];
+    if (!slug || !title || !Number.isInteger(priceIls) || priceIls < 0 || courseSlugs.length === 0) {
+      return json({ error: "חבילה לא תקינה" }, 400);
+    }
+    if (courseSlugs.some((item) => !getCourse(item))) return json({ error: "קורס לא מוכר בחבילה" }, 400);
+    const saved = await store.upsertBundle({
+      id: typeof body.id === "string" ? body.id : undefined,
+      slug,
+      title,
+      description,
+      priceIls,
+      courseSlugs,
+      active: body.active === undefined ? true : Boolean(body.active),
+    });
+    return json({ bundle: saved });
+  }
+  if (parts[0] === "bundles" && parts[1] && method === "DELETE") {
+    await store.deleteBundle(parts[1]);
+    return json({ ok: true });
+  }
+  return json({ error: "לא נמצא" }, 404);
+}
