@@ -68,6 +68,7 @@ async function startCardcom(order: Order, requestUrl: string): Promise<CheckoutS
     FailedRedirectUrl: `${origin}/academy/checkout/return?order=${encodeURIComponent(order.id)}&status=failed`,
     WebHookUrl: `${origin}/academy/api/webhooks/cardcom`,
     ProductName: order.items.map((item) => item.title).join(", ").slice(0, 200),
+    NumOfPayments: Math.max(1, order.installments || 1),
     Document: { Name: "Beo Academy", Email: "" },
   };
   const response = await fetch("https://secure.cardcom.solutions/api/v11/LowProfile/Create", {
@@ -99,6 +100,7 @@ export async function parseCardcomWebhook(request: Request): Promise<WebhookResu
 }
 
 async function startStripe(order: Order, requestUrl: string): Promise<CheckoutStart> {
+  // Stripe Checkout here is a single charge. Installments stay on Cardcom and the test provider.
   const secret = process.env.STRIPE_SECRET_KEY || "";
   if (!secret) throw new Error("stripe-not-configured");
   const origin = originFrom(requestUrl);

@@ -16,6 +16,7 @@ export type PricedCourse = {
   slug: string;
   title: string;
   priceIls: number;
+  maxInstallments?: number;
 };
 
 export function couponApplies(coupon: Coupon, courseSlugs: string[], now = Date.now()): string | null {
@@ -59,6 +60,7 @@ export function quotePurchase(input: {
         discountIls: 0,
         totalIls: 0,
         couponCode: null,
+        maxInstallments: 1,
         couponError: "החבילה לא זמינה",
       };
     }
@@ -91,7 +93,8 @@ export function quotePurchase(input: {
       discountIls: 0,
       totalIls: 0,
       couponCode: null,
-      couponError: "לא נבחר קורס",
+      maxInstallments: 1,
+        couponError: "לא נבחר קורס",
     };
   }
 
@@ -103,7 +106,8 @@ export function quotePurchase(input: {
       discountIls: 0,
       totalIls: subtotalIls,
       couponCode: null,
-      couponError: null,
+      maxInstallments: 1,
+        couponError: null,
     };
   }
 
@@ -116,6 +120,7 @@ export function quotePurchase(input: {
       discountIls: 0,
       totalIls: subtotalIls,
       couponCode: null,
+      maxInstallments: 1,
       couponError,
     };
   }
@@ -128,6 +133,7 @@ export function quotePurchase(input: {
     discountIls,
     totalIls: subtotalIls - discountIls,
     couponCode: input.coupon.code,
-    couponError: null,
+    maxInstallments: 1,
+        couponError: null,
   };
 }

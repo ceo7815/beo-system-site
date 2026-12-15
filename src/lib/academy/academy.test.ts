@@ -233,7 +233,13 @@ test("http access control, checkout grant, quiz, and admin", async () => {
     new Request("http://localhost/academy/api/checkout", {
       method: "POST",
       headers: { cookie },
-      body: JSON.stringify({ bundleSlug: "full-academy", couponCode: "LAUNCH10", idempotencyKey: "bundle-1" }),
+      body: JSON.stringify({
+        bundleSlug: "full-academy",
+        couponCode: "LAUNCH10",
+        idempotencyKey: "bundle-1",
+        termsAccepted: true,
+        installments: 3,
+      }),
     }),
   );
   assert.equal(checkout.status, 200);

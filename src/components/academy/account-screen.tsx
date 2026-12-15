@@ -84,10 +84,18 @@ export function AccountScreen() {
           <div className="mt-4 grid gap-4">
             {courses?.map((course) => (
               <article key={course.slug} className="academy-card">
-                <h3 className="text-xl font-semibold">{course.title}</h3>
-                <p className="mt-2 text-muted">
-                  {course.summary.completed} מתוך {course.summary.total} שיעורים · {course.summary.percent}%
-                </p>
+                <div className="flex items-center gap-4">
+                  <div className="academy-ring" style={{ ["--p" as string]: course.summary.percent }}>
+                    <span>{course.summary.percent}%</span>
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-semibold">ממשיכים מאיפה שעצרתם</h3>
+                    <p className="mt-1">{course.title}</p>
+                    <p className="text-sm text-muted">
+                      {course.summary.completed} מתוך {course.summary.total} שיעורים
+                    </p>
+                  </div>
+                </div>
                 <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
                   <div className="h-full bg-brand-hot" style={{ width: `${course.summary.percent}%` }} />
                 </div>

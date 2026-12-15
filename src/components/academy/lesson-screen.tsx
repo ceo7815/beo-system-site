@@ -53,6 +53,7 @@ type LessonPayload = {
   };
   completed: boolean;
   exercise: { text: string } | null;
+  note: { text: string } | null;
   prevSlug: string | null;
   nextSlug: string | null;
   chapters: Chapter[];
@@ -70,6 +71,8 @@ export function LessonScreen({ courseSlug, lessonSlug }: { courseSlug: string; l
   const [data, setData] = useState<LessonPayload | null>(null);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  const [personalNote, setPersonalNote] = useState("");
+  const [noteSaved, setNoteSaved] = useState("");
   const [saved, setSaved] = useState("");
   const [answers, setAnswers] = useState<number[]>([]);
   const [grade, setGrade] = useState<{ score: number; total: number; details: { explanation: string; correct: boolean }[] } | null>(null);
@@ -82,6 +85,7 @@ export function LessonScreen({ courseSlug, lessonSlug }: { courseSlug: string; l
         if (cancelled) return;
         setData(payload);
         setNote(payload.exercise?.text || "");
+        setPersonalNote(payload.note?.text || "");
       })
       .catch((caught) => {
         if (!cancelled) setError(caught instanceof Error ? caught.message : "השיעור לא נטען");
@@ -191,6 +195,26 @@ export function LessonScreen({ courseSlug, lessonSlug }: { courseSlug: string; l
             <button className="academy-btn secondary mt-4" type="button" onClick={() => mark(!data.completed)}>
               {data.completed ? "סומן כהושלם" : "סיימתי את השיעור"}
             </button>
+            <section className="academy-card mt-4">
+              <h2 className="text-xl font-semibold">ההערות שלי</h2>
+              <textarea
+                value={personalNote}
+                onChange={(event) => setPersonalNote(event.target.value)}
+                className="mt-3 min-h-28 w-full rounded-2xl border border-line bg-transparent px-4 py-3"
+                placeholder="הערות אישיות לשיעור. נשמרות רק בחשבון שלך."
+              />
+              <button
+                className="academy-btn secondary mt-3"
+                type="button"
+                onClick={async () => {
+                  await api(`/academy/api/learn/${courseSlug}/${lessonSlug}/note`, { text: personalNote });
+                  setNoteSaved("ההערות נשמרו");
+                }}
+              >
+                שמירת הערות
+              </button>
+              {noteSaved ? <p className="mt-2 text-sm text-brand-hot">{noteSaved}</p> : null}
+            </section>
             <details className="academy-chapters academy-card mt-4 lg:hidden">
               <summary>תוכן הקורס · {progressLabel}</summary>
               <div className="mt-4">{chapters}</div>
@@ -296,6 +320,64 @@ export function LessonScreen({ courseSlug, lessonSlug }: { courseSlug: string; l
   );
 }
 
+function ProjectBox({ courseSlug, title, brief }: { courseSlug: string; title: string; brief: string }) {
+  const [text, setText] = useState("");
+  const [link, setLink] = useState("");
+  const [message, setMessage] = useState("");
+  const [certificateId, setCertificateId] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    api<{ submission: { text: string; link: string } | null; certificate: { verificationId: string } | null }>(
+      `/academy/api/learn/${courseSlug}`,
+    )
+      .then((data) => {
+        if (cancelled) return;
+        setText(data.submission?.text || "");
+        setLink(data.submission?.link || "");
+        setCertificateId(data.certificate?.verificationId || "");
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [courseSlug]);
+  return (
+    <section className="academy-card mt-8">
+      <h2 className="text-2xl font-semibold">{title}</h2>
+      <p className="mt-3 leading-7">{brief}</p>
+      <label className="mt-4 block">
+        <span className="text-sm text-muted">מה הגשתם</span>
+        <textarea value={text} onChange={(event) => setText(event.target.value)} className="mt-1 min-h-28 w-full rounded-2xl border border-line bg-transparent px-4 py-3" />
+      </label>
+      <label className="mt-3 block">
+        <span className="text-sm text-muted">קישור לתוצר</span>
+        <input value={link} onChange={(event) => setLink(event.target.value)} className="mt-1 w-full rounded-2xl border border-line bg-transparent px-4 py-3" dir="ltr" />
+      </label>
+      <button
+        className="academy-btn mt-4"
+        type="button"
+        onClick={async () => {
+          const result = await api<{ certificate: { verificationId: string } | null }>(`/academy/api/learn/${courseSlug}/project`, { text, link });
+          setMessage("הפרויקט נשמר");
+          if (result.certificate) setCertificateId(result.certificate.verificationId);
+        }}
+      >
+        שליחת הפרויקט
+      </button>
+      {message ? <p className="mt-2 text-brand-hot">{message}</p> : null}
+      {certificateId ? (
+        <p className="mt-3">
+          <Link className="text-brand-hot" href={`/academy/certificate/${certificateId}`}>
+            לתעודת הסיום
+          </Link>
+        </p>
+      ) : (
+        <p className="mt-3 text-sm text-muted">התעודה נפתחת אחרי שכל השיעורים סומנו כהושלמו והפרויקט הוגש.</p>
+      )}
+    </section>
+  );
+}
+
 export function CourseLearnScreen({ courseSlug }: { courseSlug: string }) {
   const [title, setTitle] = useState("");
   const [lessons, setLessons] = useState<{ slug: string; title: string; locked: boolean; completed: boolean; moduleTitle: string }[] | null>(null);
@@ -346,12 +428,7 @@ export function CourseLearnScreen({ courseSlug }: { courseSlug: string }) {
           </li>
         ))}
       </ul>
-      {project ? (
-        <section className="academy-card mt-8">
-          <h2 className="text-2xl font-semibold">{project.title}</h2>
-          <p className="mt-3 leading-7">{project.brief}</p>
-        </section>
-      ) : null}
+      {project ? <ProjectBox courseSlug={courseSlug} title={project.title} brief={project.brief} /> : null}
     </main>
   );
 }

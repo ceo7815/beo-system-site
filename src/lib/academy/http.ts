@@ -4,6 +4,9 @@ import { findLesson, presentLesson, progressSummary, canReadLesson } from "./acc
 import { gradeQuiz, publicQuestions } from "./grade";
 import { buildQuote, createPendingOrder } from "./commerce";
 import { purchaseEmail, sendMail } from "./email";
+import { canIssueCertificate, runOnboarding, scheduleOnboarding, verifyUnsubscribe } from "./engagement";
+import { issueInvoice } from "./invoice";
+import { defaultMaxInstallments, formatInstallmentPlan, planInstallments } from "./installments";
 import { sendMetaEvent } from "./meta";
 import {
   parseCardcomWebhook,
@@ -123,8 +126,21 @@ async function grantPaid(store: MemoryStore, orderId: string, providerRef: strin
       message.to = user.email;
       try {
         await sendMail(message);
+        await scheduleOnboarding(store, user);
       } catch {
         /* access stays granted even if mail fails */
+      }
+      try {
+        const invoice = await issueInvoice({
+          orderId: result.order.id,
+          totalIls: result.order.totalIls,
+          email: user.email,
+          name: user.name,
+          description: result.order.items.map((item) => item.title).join(", "),
+        });
+        if (!invoice.skipped) await store.setInvoice(result.order.id, invoice.provider, invoice.url);
+      } catch {
+        /* a missing receipt does not revoke access */
       }
     }
     try {
@@ -214,10 +230,11 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
       const coursePayload = await Promise.all(
         courses.map(async (course) => {
           const override = await store.getPrice(course.slug);
-          return toPublicCourse(
-            course,
-            override ? { priceIls: override.priceIls, compareAtIls: override.compareAtIls } : undefined,
-          );
+          const price = override?.priceIls ?? course.priceIls;
+          return {
+            ...toPublicCourse(course, override ? { priceIls: override.priceIls, compareAtIls: override.compareAtIls } : undefined),
+            maxInstallments: override?.maxInstallments ?? defaultMaxInstallments(price),
+          };
         }),
       );
       return json({ courses: coursePayload, bundles });
@@ -238,7 +255,25 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
       const { store, user } = await currentUser(request);
       if (!user) return json({ error: "צריך להתחבר לפני תשלום" }, 401);
       const body = await readJson(request);
+      if (body.termsAccepted !== true) return json({ error: "צריך לאשר את תנאי הרכישה" }, 400);
       const provider = paymentProvider();
+      const acceptedAt = new Date().toISOString();
+      await store.addConsent({
+        email: user.email,
+        userId: user.id,
+        kind: "terms",
+        accepted: true,
+        source: "checkout",
+      });
+      if (body.marketingOptIn === true) {
+        await store.addConsent({
+          email: user.email,
+          userId: user.id,
+          kind: "marketing",
+          accepted: true,
+          source: "checkout",
+        });
+      }
       try {
         const created = await createPendingOrder(store, {
           userId: user.id,
@@ -247,6 +282,9 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
           couponCode: stringOrNull(body.couponCode),
           provider,
           idempotencyKey: stringOrNull(body.idempotencyKey) || undefined,
+          installments: Number(body.installments || 1),
+          termsAcceptedAt: acceptedAt,
+          marketingOptIn: body.marketingOptIn === true,
         });
         const start = await startCheckout(created.order, request.url);
         if (!created.reused && start.providerRef) {
@@ -272,6 +310,10 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
           eventId: created.order.eventId,
           totalIls: created.order.totalIls,
           currency: "ILS",
+          installments: created.order.installments,
+          installmentLabel: formatInstallmentPlan(
+            planInstallments(created.order.totalIls, created.order.installments),
+          ),
           redirectUrl: start.redirectUrl,
           provider: start.provider,
           reused: created.reused,
@@ -300,6 +342,9 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
           courseSlugs: order.courseSlugs,
           eventId: order.eventId,
           paidAt: order.paidAt,
+          installments: order.installments || 1,
+          installmentLabel: formatInstallmentPlan(planInstallments(order.totalIls, order.installments || 1)),
+          invoiceUrl: order.invoiceUrl || null,
         },
       });
     }
@@ -418,8 +463,114 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
       return json({ attemptId: attempt.id, ...graded });
     }
 
+    if (parts[0] === "learn" && parts[1] && parts[2] && parts[3] === "note" && method === "POST") {
+      const { store, user } = await currentUser(request);
+      if (!user) return json({ error: "צריך להתחבר" }, 401);
+      const course = getCourse(parts[1]);
+      const found = course ? findLesson(course, parts[2]) : null;
+      if (!course || !found) return json({ error: "השיעור לא נמצא" }, 404);
+      const entitled = await store.hasEntitlement(user.id, course.slug);
+      if (!canReadLesson(found.lesson, entitled)) return json({ error: "אין גישה לשיעור" }, 403);
+      const body = await readJson(request);
+      const note = await store.saveNote({
+        userId: user.id,
+        courseSlug: course.slug,
+        lessonSlug: found.lesson.slug,
+        text: String(body.text || "").slice(0, 8000),
+      });
+      return json({ note: { text: note.text, updatedAt: note.updatedAt } });
+    }
+
+    if (parts[0] === "learn" && parts[1] && parts[2] === "project" && method === "POST") {
+      const { store, user } = await currentUser(request);
+      if (!user) return json({ error: "צריך להתחבר" }, 401);
+      const course = getCourse(parts[1]);
+      if (!course) return json({ error: "הקורס לא נמצא" }, 404);
+      if (!(await store.hasEntitlement(user.id, course.slug))) return json({ error: "הפרויקט נפתח אחרי רכישה" }, 403);
+      const body = await readJson(request);
+      const submission = await store.saveSubmission({
+        userId: user.id,
+        courseSlug: course.slug,
+        text: String(body.text || "").slice(0, 8000),
+        link: String(body.link || "").slice(0, 500),
+      });
+      const eligible = await canIssueCertificate(store, user.id, course.slug);
+      const certificate = eligible
+        ? await store.addCertificate({ userId: user.id, studentName: user.name, courseSlug: course.slug, courseTitle: course.title })
+        : await store.findCertificateFor(user.id, course.slug);
+      return json({ submission, certificate });
+    }
+
+    if (parts[0] === "learn" && parts[1] && parts[2] === "certificate" && method === "POST") {
+      const { store, user } = await currentUser(request);
+      if (!user) return json({ error: "צריך להתחבר" }, 401);
+      const course = getCourse(parts[1]);
+      if (!course) return json({ error: "הקורס לא נמצא" }, 404);
+      if (!(await canIssueCertificate(store, user.id, course.slug))) {
+        return json({ error: "התעודה נפתחת אחרי כל השיעורים והגשת הפרויקט" }, 403);
+      }
+      const certificate = await store.addCertificate({
+        userId: user.id,
+        studentName: user.name,
+        courseSlug: course.slug,
+        courseTitle: course.title,
+      });
+      return json({ certificate });
+    }
+
     if (parts[0] === "downloads" && parts[1] && parts[2] && method === "GET") {
       return sendDownload(request, decodeURIComponent(parts[1]), decodeURIComponent(parts[2]));
+    }
+
+    if (parts[0] === "settings" && method === "GET") {
+      const store = await getStore();
+      const settings = await store.getSettings();
+      return json({ settings });
+    }
+
+    if (parts[0] === "preview-lead" && method === "POST") {
+      if (rateLimit(request)) return json({ error: "יותר מדי ניסיונות" }, 429);
+      const body = await readJson(request);
+      const email = String(body.email || "").trim().toLowerCase();
+      const courseSlug = String(body.courseSlug || "");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !getCourse(courseSlug)) {
+        return json({ error: "אימייל או קורס לא תקינים" }, 400);
+      }
+      const store = await getStore();
+      await store.addLead(email, courseSlug);
+      return json({ ok: true });
+    }
+
+    if (parts[0] === "unsubscribe" && method === "POST") {
+      const body = await readJson(request);
+      const email = String(body.email || "").trim().toLowerCase();
+      const token = String(body.token || "");
+      if (!verifyUnsubscribe(email, token)) return json({ error: "הקישור לא תקין" }, 400);
+      const store = await getStore();
+      await store.unsubscribe(email);
+      return json({ ok: true });
+    }
+
+    if (parts[0] === "jobs" && parts[1] === "onboarding" && method === "POST") {
+      const secret = process.env.ACADEMY_JOB_SECRET || "";
+      const header = request.headers.get("x-academy-job-secret") || "";
+      if (!secret || header !== secret) return json({ error: "אין הרשאה להרצה" }, 401);
+      const store = await getStore();
+      return json(await runOnboarding(store));
+    }
+
+    if (parts[0] === "verify" && parts[1] && method === "GET") {
+      const store = await getStore();
+      const certificate = await store.findCertificate(parts[1]);
+      if (!certificate) return json({ error: "התעודה לא נמצאה" }, 404);
+      return json({
+        certificate: {
+          verificationId: certificate.verificationId,
+          studentName: certificate.studentName,
+          courseTitle: certificate.courseTitle,
+          issuedAt: certificate.issuedAt,
+        },
+      });
     }
 
     if (parts[0] === "admin") {
@@ -485,6 +636,8 @@ async function learnCourse(request: Request, slug: string): Promise<Response> {
         }),
       )
     : [];
+  const submission = user ? await store.findSubmission(user.id, course.slug) : null;
+  const certificate = user ? await store.findCertificateFor(user.id, course.slug) : null;
   return json({
     course: toPublicCourse(course),
     entitled,
@@ -492,6 +645,9 @@ async function learnCourse(request: Request, slug: string): Promise<Response> {
     lessons,
     quizzes,
     finalProject: course.finalProject,
+    submission,
+    certificate,
+    eligible: user ? await canIssueCertificate(store, user.id, course.slug) : false,
   });
 }
 
@@ -503,6 +659,7 @@ async function learnLesson(request: Request, courseSlug: string, lessonSlug: str
   const entitled = user ? await store.hasEntitlement(user.id, course.slug) : false;
   const allowed = canReadLesson(found.lesson, entitled);
   const exercise = allowed && user ? await store.findExercise(user.id, course.slug, found.lesson.slug) : null;
+  const note = allowed && user ? await store.findNote(user.id, course.slug, found.lesson.slug) : null;
   const rows = user ? await store.listProgress(user.id, course.slug) : [];
   const row = rows.find((item) => item.lessonSlug === found.lesson.slug);
   const order = course.modules.flatMap((module) => module.lessons.map((lesson) => lesson.slug));
@@ -517,6 +674,7 @@ async function learnLesson(request: Request, courseSlug: string, lessonSlug: str
     entitled,
     completed: Boolean(row?.completed),
     exercise: exercise ? { text: exercise.text, updatedAt: exercise.updatedAt } : null,
+    note: note ? { text: note.text, updatedAt: note.updatedAt } : null,
     prevSlug: index > 0 ? order[index - 1] : null,
     nextSlug: index >= 0 && index < order.length - 1 ? order[index + 1] : null,
     isLastInModule,
@@ -616,6 +774,7 @@ async function admin(request: Request, store: MemoryStore, parts: string[], meth
           priceIls: override?.priceIls ?? course.priceIls,
           compareAtIls: override ? override.compareAtIls : course.compareAtIls,
           catalogPriceIls: course.priceIls,
+          maxInstallments: override?.maxInstallments ?? null,
         };
       }),
     );
@@ -633,7 +792,13 @@ async function admin(request: Request, store: MemoryStore, parts: string[], meth
       return json({ error: "מחיר לא תקין" }, 400);
     }
     const compareAtIls = body.compareAtIls === null || body.compareAtIls === "" ? null : Number(body.compareAtIls);
-    await store.setPrice({ courseSlug, priceIls, compareAtIls: Number.isFinite(compareAtIls) ? compareAtIls : null });
+    const maxInstallments = body.maxInstallments === undefined || body.maxInstallments === "" ? null : Number(body.maxInstallments);
+    await store.setPrice({
+      courseSlug,
+      priceIls,
+      compareAtIls: Number.isFinite(compareAtIls) ? compareAtIls : null,
+      maxInstallments: maxInstallments && maxInstallments >= 1 && maxInstallments <= 12 ? Math.floor(maxInstallments) : null,
+    });
     return json({ ok: true });
   }
   if (parts[0] === "coupons" && method === "POST") {
@@ -674,6 +839,31 @@ async function admin(request: Request, store: MemoryStore, parts: string[], meth
   if (parts[0] === "bundles" && parts[1] && method === "DELETE") {
     await store.deleteBundle(parts[1]);
     return json({ ok: true });
+  }
+  if (parts[0] === "settings" && method === "PUT") {
+    const body = await readJson(request);
+    const current = await store.getSettings();
+    const saved = await store.saveSettings({
+      guaranteeText: String(body.guaranteeText ?? current.guaranteeText).slice(0, 2000),
+      instructorName: String(body.instructorName ?? current.instructorName).slice(0, 120),
+      instructorRole: String(body.instructorRole ?? current.instructorRole).slice(0, 120),
+      instructorPhoto: String(body.instructorPhoto ?? current.instructorPhoto).slice(0, 500),
+      instructorBio: String(body.instructorBio ?? current.instructorBio).slice(0, 2000),
+      instructorIsPlaceholder: body.instructorIsPlaceholder === undefined ? current.instructorIsPlaceholder : Boolean(body.instructorIsPlaceholder),
+    });
+    return json({ settings: saved });
+  }
+  if (parts[0] === "consents" && method === "GET") {
+    const url = new URL(request.url);
+    return json(await store.listConsents(Number(url.searchParams.get("page") || 1), 20));
+  }
+  if (parts[0] === "submissions" && method === "GET") {
+    const url = new URL(request.url);
+    return json(await store.listSubmissions(Number(url.searchParams.get("page") || 1), 20));
+  }
+  if (parts[0] === "certificates" && method === "GET") {
+    const url = new URL(request.url);
+    return json(await store.listCertificates(Number(url.searchParams.get("page") || 1), 20));
   }
   return json({ error: "לא נמצא" }, 404);
 }

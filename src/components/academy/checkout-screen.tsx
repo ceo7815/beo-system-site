@@ -13,6 +13,7 @@ type Quote = {
   totalIls: number;
   couponCode: string | null;
   couponError: string | null;
+  maxInstallments: number;
 };
 
 export function CheckoutScreen() {
@@ -23,6 +24,10 @@ export function CheckoutScreen() {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [selection, setSelection] = useState({ courseSlug: "", bundleSlug: "" });
+  const [installments, setInstallments] = useState(1);
+  const [terms, setTerms] = useState(false);
+  const [marketing, setMarketing] = useState(false);
+  const [guarantee, setGuarantee] = useState("");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -34,7 +39,10 @@ export function CheckoutScreen() {
       .then((data) => {
         setSelection(next);
         setQuote(data.quote);
+        setInstallments(data.quote.maxInstallments > 1 ? data.quote.maxInstallments : 1);
       })
+    api<{ settings: { guaranteeText: string } }>("/academy/api/settings")
+      .then((data) => setGuarantee(data.settings.guaranteeText))
       .catch((caught) => setError(caught instanceof Error ? caught.message : "לא הצלחנו לחשב מחיר"));
   }, []);
 
@@ -54,7 +62,10 @@ export function CheckoutScreen() {
         {
           ...selection,
           couponCode: coupon || null,
-          idempotencyKey: `web-${selection.courseSlug || selection.bundleSlug}-${coupon || "none"}`,
+          installments,
+          termsAccepted: terms,
+          marketingOptIn: marketing,
+          idempotencyKey: `web-${selection.courseSlug || selection.bundleSlug}-${coupon || "none"}-${installments}`,
         },
       );
       trackBrowser("InitiateCheckout", result.eventId, result.totalIls, [selection.courseSlug || selection.bundleSlug]);
@@ -114,7 +125,38 @@ export function CheckoutScreen() {
         </p>
         {quote.couponError ? <p className="text-brand-hot">{quote.couponError}</p> : null}
         {quote.couponCode ? <p className="text-sm text-brand-hot">קופון {quote.couponCode} הוחל</p> : null}
+        <p className="text-brand-hot">{installmentLabel(quote.totalIls, installments)}</p>
       </div>
+      {quote.maxInstallments > 1 ? (
+        <label className="mt-4 block">
+          <span className="text-sm text-muted">מספר תשלומים</span>
+          <select
+            className="mt-1 w-full rounded-2xl border border-line bg-bg px-4 py-3"
+            value={installments}
+            onChange={(event) => setInstallments(Number(event.target.value))}
+          >
+            {Array.from({ length: quote.maxInstallments }, (_, index) => index + 1).map((count) => (
+              <option key={count} value={count}>
+                {installmentLabel(quote.totalIls, count)}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      {guarantee ? <p className="academy-card mt-4 leading-7">{guarantee}</p> : null}
+      <label className="mt-4 flex items-start gap-2">
+        <input type="checkbox" checked={terms} onChange={(event) => setTerms(event.target.checked)} />
+        <span>
+          קראתי ואני מסכים ל
+          <Link className="text-brand-hot" href="/academy/legal/terms"> תנאי הרכישה </Link>
+          ול
+          <Link className="text-brand-hot" href="/academy/legal/refund"> מדיניות הביטול וההחזר</Link>
+        </span>
+      </label>
+      <label className="mt-3 flex items-start gap-2">
+        <input type="checkbox" checked={marketing} onChange={(event) => setMarketing(event.target.checked)} />
+        <span>אני מסכים לקבל הודעות שיווקיות. אפשר להסיר בכל עת. זה לא נדרש כדי לקנות.</span>
+      </label>
       <form className="mt-4 flex flex-col gap-3 sm:flex-row" onSubmit={applyCoupon}>
         <label className="flex-1">
           <span className="sr-only">קופון</span>
@@ -130,11 +172,19 @@ export function CheckoutScreen() {
         </button>
       </form>
       {error ? <p className="mt-4 text-brand-hot">{error}</p> : null}
-      <button className="academy-btn mt-6 w-full" type="button" disabled={!user || pending || quote.items.length === 0} onClick={pay}>
+      <button className="academy-btn mt-6 w-full" type="button" disabled={!user || !terms || pending || quote.items.length === 0} onClick={pay}>
         {pending ? "פותחים תשלום" : "המשך לתשלום"}
       </button>
     </main>
   );
+}
+
+function installmentLabel(total: number, count: number) {
+  if (count <= 1) return `תשלום אחד של ${ils(total)}`;
+  const per = Math.floor(total / count);
+  const first = total - per * (count - 1);
+  if (first === per) return `${count} תשלומים של ${ils(per)}`;
+  return `${count} תשלומים: הראשון ${ils(first)}, ואחר כך ${ils(per)}`;
 }
 
 export function TestPayScreen() {
@@ -144,16 +194,18 @@ export function TestPayScreen() {
   const [orderId, setOrderId] = useState("");
   const [sig, setSig] = useState("");
   const [total, setTotal] = useState<number | null>(null);
+  const [plan, setPlan] = useState("");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const id = params.get("order") || "";
     const signature = params.get("sig") || "";
-    api<{ order: { totalIls: number; status: string; items: { title: string }[] } }>(`/academy/api/orders/${id}`)
+    api<{ order: { totalIls: number; status: string; installmentLabel?: string; items: { title: string }[] } }>(`/academy/api/orders/${id}`)
       .then((data) => {
         setOrderId(id);
         setSig(signature);
         setTotal(data.order.totalIls);
+        setPlan(data.order.installmentLabel || "");
         setMessage(data.order.status === "paid" ? "התשלום כבר אושר" : "זה תשלום בדיקה. שום כרטיס לא מחויב.");
       })
       .catch((caught) => setMessage(caught instanceof Error ? caught.message : "ההזמנה לא נטענה"));
@@ -176,6 +228,7 @@ export function TestPayScreen() {
       <h1 className="mt-3 text-4xl font-semibold">אישור תשלום בדיקה</h1>
       <p className="mt-4 leading-7">{message}</p>
       {total !== null ? <p className="mt-4 text-2xl font-semibold">{ils(total)}</p> : <Skeleton className="mt-4 h-8 w-32" />}
+      {plan ? <p className="mt-2 text-brand-hot">{plan}</p> : null}
       <button className="academy-btn mt-6 w-full" type="button" disabled={pending || !orderId} onClick={confirm}>
         {pending ? "מאשרים" : "אישור תשלום בדיקה"}
       </button>

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { courses } from "./content";
+import { courses, getCourse } from "./content";
+import { clampInstallments, defaultMaxInstallments, planInstallments } from "./installments";
 import { quotePurchase, type PricedCourse } from "./money";
 import type { MemoryStore } from "./store";
 import type { Order, PaymentProviderId, Quote } from "./types";
@@ -13,10 +14,24 @@ export async function pricedCatalog(store: MemoryStore): Promise<PricedCourse[]>
         title: course.title,
         priceIls: override?.priceIls ?? course.priceIls,
         compareAtIls: override ? override.compareAtIls : course.compareAtIls,
+        maxInstallments: override?.maxInstallments ?? defaultMaxInstallments(override?.priceIls ?? course.priceIls),
       };
     }),
   );
   return rows;
+}
+
+export async function maxInstallmentsFor(store: MemoryStore, courseSlugs: string[], fallbackPrice: number): Promise<number> {
+  if (courseSlugs.length === 0) return defaultMaxInstallments(fallbackPrice);
+  const values = await Promise.all(
+    courseSlugs.map(async (slug) => {
+      const override = await store.getPrice(slug);
+      const course = getCourse(slug);
+      const price = override?.priceIls ?? course?.priceIls ?? fallbackPrice;
+      return override?.maxInstallments ?? defaultMaxInstallments(price);
+    }),
+  );
+  return Math.max(1, Math.min(...values));
 }
 
 export async function buildQuote(
@@ -37,15 +52,13 @@ export async function buildQuote(
         totalIls: 0,
         couponCode: null,
         couponError: "החבילה לא זמינה",
+        maxInstallments: 1,
       };
     }
     const coupon = input.couponCode ? await store.findCoupon(input.couponCode) : null;
-    return quotePurchase({
-      courses: catalog,
-      bundle,
-      coupon,
-      now,
-    });
+    const quote = quotePurchase({ courses: catalog, bundle, coupon, now });
+    quote.maxInstallments = await maxInstallmentsFor(store, quote.courseSlugs, quote.totalIls);
+    return quote;
   }
   const course = input.courseSlug ? bySlug.get(input.courseSlug) : undefined;
   if (!course) {
@@ -57,10 +70,13 @@ export async function buildQuote(
       totalIls: 0,
       couponCode: null,
       couponError: "לא נבחר קורס",
+      maxInstallments: 1,
     };
   }
   const coupon = input.couponCode ? await store.findCoupon(input.couponCode) : null;
-  return quotePurchase({ courses: [course], bundle: null, coupon, now });
+  const quote = quotePurchase({ courses: [course], bundle: null, coupon, now });
+  quote.maxInstallments = await maxInstallmentsFor(store, quote.courseSlugs, quote.totalIls);
+  return quote;
 }
 
 export async function createPendingOrder(
@@ -72,6 +88,9 @@ export async function createPendingOrder(
     couponCode?: string | null;
     provider: PaymentProviderId;
     idempotencyKey?: string;
+    installments?: number;
+    termsAcceptedAt?: string | null;
+    marketingOptIn?: boolean;
   },
 ): Promise<{ order: Order; quote: Quote; reused: boolean }> {
   const key = input.idempotencyKey || randomUUID();
@@ -88,6 +107,7 @@ export async function createPendingOrder(
         totalIls: existing.totalIls,
         couponCode: existing.couponCode,
         couponError: null,
+        maxInstallments: existing.installments || 1,
       },
     };
   }
@@ -95,6 +115,9 @@ export async function createPendingOrder(
   if (quote.couponError || quote.items.length === 0 || quote.totalIls < 0) {
     throw new Error(quote.couponError || "quote-invalid");
   }
+  const allowed = input.provider === "stripe" ? 1 : quote.maxInstallments;
+  const count = clampInstallments(input.installments ?? 1, allowed);
+  const plan = planInstallments(quote.totalIls, count);
   const order = await store.createOrder({
     userId: input.userId,
     provider: input.provider,
@@ -107,6 +130,11 @@ export async function createPendingOrder(
     courseSlugs: quote.courseSlugs,
     eventId: randomUUID(),
     idempotencyKey: key,
+    installments: plan.count,
+    installmentIls: plan.perIls,
+    firstInstallmentIls: plan.firstIls,
+    termsAcceptedAt: input.termsAcceptedAt ?? null,
+    marketingOptIn: Boolean(input.marketingOptIn),
   });
   return { order, quote, reused: false };
 }

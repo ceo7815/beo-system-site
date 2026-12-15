@@ -143,3 +143,47 @@ body:has(.academy-root) nextjs-portal {
 .academy-chapters summary::-webkit-details-marker {
   display: none;
 }
+
+.academy-sticky-cta {
+  display: none;
+}
+
+.academy-ring {
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: conic-gradient(var(--brand-hot) calc(var(--p) * 1%), rgba(243, 238, 248, 0.12) 0);
+}
+
+.academy-ring span {
+  width: 3.3rem;
+  height: 3.3rem;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 767.98px) {
+  .academy-sticky-cta {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 45;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+    background: rgba(6, 4, 10, 0.94);
+    border-top: 1px solid var(--line);
+  }
+
+  .academy-sales {
+    padding-bottom: 5.5rem;
+  }
+}

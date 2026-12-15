@@ -1,18 +1,25 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
-import { defaultBundles, defaultCoupons, DEV_ADMIN_EMAIL, DEV_ADMIN_NAME } from "./defaults";
+import { defaultBundles, defaultCoupons, defaultSettings, DEV_ADMIN_EMAIL, DEV_ADMIN_NAME } from "./defaults";
 import { hashPassword } from "./crypto";
 import type {
+  AcademySettings,
   Bundle,
+  Certificate,
+  ConsentRecord,
   Coupon,
   Entitlement,
   ExerciseNote,
+  LessonNote,
+  OnboardingMail,
   Order,
   OrderStatus,
   Page,
+  PreviewLead,
   PriceOverride,
   ProgressRow,
+  ProjectSubmission,
   PublicUser,
   QuizAttempt,
   User,
@@ -28,6 +35,13 @@ export type DbShape = {
   quizzes: QuizAttempt[];
   exercises: ExerciseNote[];
   prices: PriceOverride[];
+  settings: AcademySettings;
+  consents: ConsentRecord[];
+  leads: PreviewLead[];
+  notes: LessonNote[];
+  submissions: ProjectSubmission[];
+  certificates: Certificate[];
+  onboarding: OnboardingMail[];
 };
 
 export function emptyDb(): DbShape {
@@ -41,6 +55,13 @@ export function emptyDb(): DbShape {
     quizzes: [],
     exercises: [],
     prices: [],
+    settings: { ...defaultSettings },
+    consents: [],
+    leads: [],
+    notes: [],
+    submissions: [],
+    certificates: [],
+    onboarding: [],
   };
 }
 
@@ -204,9 +225,44 @@ export class MemoryStore {
     return this.db.orders.find((order) => order.userId === userId && order.idempotencyKey === key) ?? null;
   }
 
-  async createOrder(input: Omit<Order, "id" | "createdAt" | "paidAt" | "status" | "providerRef"> & { providerRef?: string }): Promise<Order> {
+  async createOrder(
+    input: Omit<
+      Order,
+      | "id"
+      | "createdAt"
+      | "paidAt"
+      | "status"
+      | "providerRef"
+      | "installments"
+      | "installmentIls"
+      | "firstInstallmentIls"
+      | "termsAcceptedAt"
+      | "marketingOptIn"
+      | "invoiceUrl"
+      | "invoiceProvider"
+    > &
+      Partial<
+        Pick<
+          Order,
+          | "installments"
+          | "installmentIls"
+          | "firstInstallmentIls"
+          | "termsAcceptedAt"
+          | "marketingOptIn"
+          | "invoiceUrl"
+          | "invoiceProvider"
+        >
+      > & { providerRef?: string },
+  ): Promise<Order> {
     const order: Order = {
       ...input,
+      installments: input.installments ?? 1,
+      installmentIls: input.installmentIls ?? input.totalIls,
+      firstInstallmentIls: input.firstInstallmentIls ?? input.totalIls,
+      termsAcceptedAt: input.termsAcceptedAt ?? null,
+      marketingOptIn: input.marketingOptIn ?? false,
+      invoiceUrl: input.invoiceUrl ?? null,
+      invoiceProvider: input.invoiceProvider ?? null,
       id: randomUUID(),
       status: "pending",
       providerRef: input.providerRef ?? "",
@@ -341,6 +397,156 @@ export class MemoryStore {
     );
   }
 
+  async getSettings(): Promise<AcademySettings> {
+    return { ...defaultSettings, ...this.db.settings };
+  }
+
+  async saveSettings(next: AcademySettings): Promise<AcademySettings> {
+    this.db.settings = { ...next };
+    this.afterWrite();
+    return this.db.settings;
+  }
+
+  async addConsent(input: Omit<ConsentRecord, "id" | "createdAt">): Promise<ConsentRecord> {
+    const row: ConsentRecord = { ...input, id: randomUUID(), createdAt: new Date().toISOString() };
+    this.db.consents.push(row);
+    this.afterWrite();
+    return row;
+  }
+
+  async listConsents(page = 1, pageSize = 20): Promise<Page<ConsentRecord>> {
+    const sorted = [...this.db.consents].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return pageOf(sorted, page, pageSize);
+  }
+
+  async addLead(email: string, courseSlug: string): Promise<PreviewLead> {
+    const row: PreviewLead = {
+      id: randomUUID(),
+      email: email.trim().toLowerCase(),
+      courseSlug,
+      createdAt: new Date().toISOString(),
+    };
+    this.db.leads.push(row);
+    this.afterWrite();
+    return row;
+  }
+
+  async saveNote(input: Omit<LessonNote, "id" | "updatedAt">): Promise<LessonNote> {
+    const existing = this.db.notes.find(
+      (row) => row.userId === input.userId && row.courseSlug === input.courseSlug && row.lessonSlug === input.lessonSlug,
+    );
+    const updatedAt = new Date().toISOString();
+    if (existing) {
+      existing.text = input.text;
+      existing.updatedAt = updatedAt;
+      this.afterWrite();
+      return existing;
+    }
+    const note: LessonNote = { ...input, id: randomUUID(), updatedAt };
+    this.db.notes.push(note);
+    this.afterWrite();
+    return note;
+  }
+
+  async findNote(userId: string, courseSlug: string, lessonSlug: string): Promise<LessonNote | null> {
+    return (
+      this.db.notes.find((row) => row.userId === userId && row.courseSlug === courseSlug && row.lessonSlug === lessonSlug) ??
+      null
+    );
+  }
+
+  async saveSubmission(input: Omit<ProjectSubmission, "id" | "updatedAt">): Promise<ProjectSubmission> {
+    const existing = this.db.submissions.find((row) => row.userId === input.userId && row.courseSlug === input.courseSlug);
+    const updatedAt = new Date().toISOString();
+    if (existing) {
+      existing.text = input.text;
+      existing.link = input.link;
+      existing.updatedAt = updatedAt;
+      this.afterWrite();
+      return existing;
+    }
+    const row: ProjectSubmission = { ...input, id: randomUUID(), updatedAt };
+    this.db.submissions.push(row);
+    this.afterWrite();
+    return row;
+  }
+
+  async findSubmission(userId: string, courseSlug: string): Promise<ProjectSubmission | null> {
+    return this.db.submissions.find((row) => row.userId === userId && row.courseSlug === courseSlug) ?? null;
+  }
+
+  async listSubmissions(page = 1, pageSize = 20): Promise<Page<ProjectSubmission>> {
+    return pageOf([...this.db.submissions].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), page, pageSize);
+  }
+
+  async addCertificate(input: Omit<Certificate, "id" | "verificationId" | "issuedAt">): Promise<Certificate> {
+    const existing = this.db.certificates.find((row) => row.userId === input.userId && row.courseSlug === input.courseSlug);
+    if (existing) return existing;
+    const row: Certificate = {
+      ...input,
+      id: randomUUID(),
+      verificationId: randomUUID().replace(/-/g, "").slice(0, 12),
+      issuedAt: new Date().toISOString(),
+    };
+    this.db.certificates.push(row);
+    this.afterWrite();
+    return row;
+  }
+
+  async findCertificate(verificationId: string): Promise<Certificate | null> {
+    return this.db.certificates.find((row) => row.verificationId === verificationId || row.id === verificationId) ?? null;
+  }
+
+  async findCertificateFor(userId: string, courseSlug: string): Promise<Certificate | null> {
+    return this.db.certificates.find((row) => row.userId === userId && row.courseSlug === courseSlug) ?? null;
+  }
+
+  async listCertificates(page = 1, pageSize = 20): Promise<Page<Certificate>> {
+    return pageOf([...this.db.certificates].sort((a, b) => b.issuedAt.localeCompare(a.issuedAt)), page, pageSize);
+  }
+
+  async scheduleMail(input: Omit<OnboardingMail, "id" | "sentAt" | "skipped">): Promise<void> {
+    const exists = this.db.onboarding.some((row) => row.userId === input.userId && row.kind === input.kind);
+    if (exists) return;
+    this.db.onboarding.push({ ...input, id: randomUUID(), sentAt: null, skipped: false });
+    this.afterWrite();
+  }
+
+  async dueMails(now: string): Promise<OnboardingMail[]> {
+    return this.db.onboarding.filter((row) => !row.sentAt && row.scheduledFor <= now);
+  }
+
+  async markMail(id: string, skipped: boolean): Promise<void> {
+    const row = this.db.onboarding.find((item) => item.id === id);
+    if (!row) return;
+    row.sentAt = new Date().toISOString();
+    row.skipped = skipped;
+    this.afterWrite();
+  }
+
+  async setInvoice(orderId: string, provider: string | null, url: string | null): Promise<void> {
+    const order = this.db.orders.find((row) => row.id === orderId);
+    if (!order) return;
+    order.invoiceProvider = provider;
+    order.invoiceUrl = url;
+    this.afterWrite();
+  }
+
+  async unsubscribe(email: string): Promise<void> {
+    const normalized = email.trim().toLowerCase();
+    const user = this.db.users.find((row) => row.email === normalized);
+    this.db.consents.push({
+      id: randomUUID(),
+      email: normalized,
+      userId: user?.id ?? null,
+      kind: "marketing",
+      accepted: false,
+      createdAt: new Date().toISOString(),
+      source: "unsubscribe",
+    });
+    this.afterWrite();
+  }
+
   protected afterWrite() {}
 }
 
@@ -349,8 +555,20 @@ export class FileStore extends MemoryStore {
     super(emptyDb());
     mkdirSync(dirname(filePath), { recursive: true });
     try {
-      const parsed = JSON.parse(readFileSync(filePath, "utf8")) as DbShape;
-      this.db = { ...emptyDb(), ...parsed };
+      const parsed = JSON.parse(readFileSync(filePath, "utf8")) as Partial<DbShape>;
+      const base = emptyDb();
+      this.db = {
+        ...base,
+        ...parsed,
+        settings: { ...defaultSettings, ...(parsed.settings || {}) },
+        consents: parsed.consents || [],
+        leads: parsed.leads || [],
+        notes: parsed.notes || [],
+        submissions: parsed.submissions || [],
+        certificates: parsed.certificates || [],
+        onboarding: parsed.onboarding || [],
+        prices: parsed.prices || [],
+      };
     } catch {
       this.db = emptyDb();
       this.persist();

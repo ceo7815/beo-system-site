@@ -1,4 +1,4 @@
-import type { Bundle, Coupon } from "./types";
+import type { AcademySettings, Bundle, Coupon } from "./types";
 
 /** Default commercial data. The file store copies these on first boot. Admin edits live in the store. */
 export const defaultBundles: Omit<Bundle, "id">[] = [
@@ -46,6 +46,17 @@ export const defaultCoupons: Omit<Coupon, "id" | "uses">[] = [
     active: true,
   },
 ];
+
+export const defaultSettings: AcademySettings = {
+  guaranteeText:
+    "14 יום להחזר מלא מיום הרכישה. כותבים לנו למייל של האקדמיה ומציינים את מספר ההזמנה. ההחזר הוא הבטחה מסחרית של ביו סיסטם, בנוסף למה שקבוע בחוק.",
+  instructorName: "השם של המרצה יופיע כאן",
+  instructorRole: "ביו סיסטם",
+  instructorPhoto: "",
+  instructorBio:
+    "זהו שדה שמור לביוגרפיה אמיתית. אין כאן תארים, ניסיון או מספרים. ביו סיסטם היא הישות שמלמדת את הקורס עד שיוזן כאן טקסט אמיתי.",
+  instructorIsPlaceholder: true,
+};
 
 export const DEV_ADMIN_EMAIL = "admin@beosystem.test";
 export const DEV_ADMIN_PASSWORD = "academy-admin-dev";

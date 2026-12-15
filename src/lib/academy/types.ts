@@ -134,6 +134,13 @@ export type Order = {
   courseSlugs: string[];
   eventId: string;
   idempotencyKey: string;
+  installments: number;
+  installmentIls: number;
+  firstInstallmentIls: number;
+  termsAcceptedAt: string | null;
+  marketingOptIn: boolean;
+  invoiceUrl: string | null;
+  invoiceProvider: string | null;
   createdAt: string;
   paidAt: string | null;
 };
@@ -177,6 +184,73 @@ export type PriceOverride = {
   courseSlug: string;
   priceIls: number;
   compareAtIls: number | null;
+  maxInstallments?: number | null;
+};
+
+export type AcademySettings = {
+  guaranteeText: string;
+  instructorName: string;
+  instructorRole: string;
+  instructorPhoto: string;
+  instructorBio: string;
+  /** True while the name, photo and bio are still a placeholder, not a real person. */
+  instructorIsPlaceholder: boolean;
+};
+
+export type ConsentRecord = {
+  id: string;
+  email: string;
+  userId: string | null;
+  kind: "terms" | "marketing";
+  accepted: boolean;
+  createdAt: string;
+  source: string;
+};
+
+export type PreviewLead = {
+  id: string;
+  email: string;
+  courseSlug: string;
+  createdAt: string;
+};
+
+export type LessonNote = {
+  id: string;
+  userId: string;
+  courseSlug: string;
+  lessonSlug: string;
+  text: string;
+  updatedAt: string;
+};
+
+export type ProjectSubmission = {
+  id: string;
+  userId: string;
+  courseSlug: string;
+  text: string;
+  link: string;
+  updatedAt: string;
+};
+
+export type Certificate = {
+  id: string;
+  verificationId: string;
+  userId: string;
+  studentName: string;
+  courseSlug: string;
+  courseTitle: string;
+  issuedAt: string;
+};
+
+export type OnboardingMail = {
+  id: string;
+  userId: string;
+  email: string;
+  name: string;
+  kind: "welcome" | "day2" | "day5";
+  scheduledFor: string;
+  sentAt: string | null;
+  skipped: boolean;
 };
 
 export type Page<T> = {
@@ -194,4 +268,5 @@ export type Quote = {
   totalIls: number;
   couponCode: string | null;
   couponError: string | null;
+  maxInstallments: number;
 };

@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, ils } from "@/components/academy/client";
 import { Skeleton } from "@/components/academy/parts";
 
-type Price = { slug: string; title: string; priceIls: number; compareAtIls: number | null };
+type Price = { slug: string; title: string; priceIls: number; compareAtIls: number | null; maxInstallments: number | null };
 type Coupon = {
   id: string;
   code: string;
@@ -30,12 +30,15 @@ type Student = { id: string; name: string; email: string; role: string; courses:
 type Page<T> = { items: T[]; total: number; page: number; pageSize: number };
 
 export function AdminScreen() {
-  const [tab, setTab] = useState<"prices" | "coupons" | "bundles" | "orders" | "students">("prices");
+  const [tab, setTab] = useState<"prices" | "coupons" | "bundles" | "orders" | "students" | "settings" | "consents" | "submissions" | "certificates">("prices");
   const [prices, setPrices] = useState<Price[] | null>(null);
   const [coupons, setCoupons] = useState<Coupon[] | null>(null);
   const [bundles, setBundles] = useState<Bundle[] | null>(null);
   const [orders, setOrders] = useState<Page<Order> | null>(null);
   const [students, setStudents] = useState<Page<Student> | null>(null);
+  const [consents, setConsents] = useState<Page<{ id: string; email: string; kind: string; accepted: boolean; createdAt: string }> | null>(null);
+  const [submissions, setSubmissions] = useState<Page<{ id: string; courseSlug: string; text: string; link: string }> | null>(null);
+  const [certificates, setCertificates] = useState<Page<{ id: string; verificationId: string; studentName: string; courseTitle: string }> | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -64,6 +67,9 @@ export function AdminScreen() {
     const timer = window.setTimeout(() => {
       if (tab === "orders") void loadOrders(1).catch((caught) => setError(caught instanceof Error ? caught.message : "שגיאה"));
       if (tab === "students") void loadStudents(1).catch((caught) => setError(caught instanceof Error ? caught.message : "שגיאה"));
+      if (tab === "consents") void api<Page<{ id: string; email: string; kind: string; accepted: boolean; createdAt: string }>>("/academy/api/admin/consents?page=1").then(setConsents).catch(() => setError("שגיאה"));
+      if (tab === "submissions") void api<Page<{ id: string; courseSlug: string; text: string; link: string }>>("/academy/api/admin/submissions?page=1").then(setSubmissions).catch(() => setError("שגיאה"));
+      if (tab === "certificates") void api<Page<{ id: string; verificationId: string; studentName: string; courseTitle: string }>>("/academy/api/admin/certificates?page=1").then(setCertificates).catch(() => setError("שגיאה"));
     }, 0);
     return () => window.clearTimeout(timer);
   }, [tab]);
@@ -96,6 +102,10 @@ export function AdminScreen() {
             ["bundles", "חבילות"],
             ["orders", "הזמנות"],
             ["students", "תלמידים"],
+            ["settings", "הבטחה ומרצה"],
+            ["consents", "הסכמות"],
+            ["submissions", "פרויקטים"],
+            ["certificates", "תעודות"],
           ] as const
         ).map(([id, label]) => (
           <button key={id} className={tab === id ? "academy-btn" : "academy-btn secondary"} type="button" onClick={() => setTab(id)}>
@@ -121,6 +131,7 @@ export function AdminScreen() {
                     courseSlug: price.slug,
                     priceIls: Number(form.get("priceIls")),
                     compareAtIls: String(form.get("compareAtIls") || "") === "" ? null : Number(form.get("compareAtIls")),
+                    maxInstallments: String(form.get("maxInstallments") || "") === "" ? null : Number(form.get("maxInstallments")),
                   },
                   "PUT",
                 );
@@ -132,6 +143,10 @@ export function AdminScreen() {
               <label>
                 <span className="text-sm text-muted">מחיר</span>
                 <input name="priceIls" defaultValue={price.priceIls} className="mt-1 w-full rounded-2xl border border-line bg-transparent px-3 py-2" />
+              </label>
+              <label>
+                <span className="text-sm text-muted">מספר תשלומים</span>
+                <input name="maxInstallments" defaultValue={price.maxInstallments ?? ""} placeholder="ברירת מחדל" className="mt-1 w-full rounded-2xl border border-line bg-transparent px-3 py-2" />
               </label>
               <label>
                 <span className="text-sm text-muted">מחיר מלא</span>
@@ -242,6 +257,37 @@ export function AdminScreen() {
         </ul>
       ) : null}
 
+      {tab === "settings" ? <SettingsPanel onSaved={() => setNotice("ההגדרות נשמרו")} /> : null}
+      {tab === "consents" ? (
+        <ul className="mt-6 space-y-2">
+          {consents?.items.map((row) => (
+            <li key={row.id} className="academy-card text-sm">
+              {row.email} · {row.kind} · {row.accepted ? "אושר" : "הוסר"} · {new Date(row.createdAt).toLocaleString("he-IL")}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {tab === "submissions" ? (
+        <ul className="mt-6 space-y-2">
+          {submissions?.items.map((row) => (
+            <li key={row.id} className="academy-card text-sm">
+              <p>{row.courseSlug}</p>
+              <p className="mt-1">{row.text}</p>
+              {row.link ? <p className="mt-1" dir="ltr">{row.link}</p> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {tab === "certificates" ? (
+        <ul className="mt-6 space-y-2">
+          {certificates?.items.map((row) => (
+            <li key={row.id} className="academy-card text-sm">
+              {row.studentName} · {row.courseTitle} · {row.verificationId}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
       {tab === "orders" ? (
         <Pager
           page={orders}
@@ -277,6 +323,72 @@ export function AdminScreen() {
         />
       ) : null}
     </main>
+  );
+}
+
+function SettingsPanel({ onSaved }: { onSaved: () => void }) {
+  const [settings, setSettings] = useState<{
+    guaranteeText: string;
+    instructorName: string;
+    instructorRole: string;
+    instructorPhoto: string;
+    instructorBio: string;
+    instructorIsPlaceholder: boolean;
+  } | null>(null);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void api<{ settings: NonNullable<typeof settings> }>("/academy/api/settings").then((data) => setSettings(data.settings));
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!settings) return <Skeleton className="mt-6 h-40 w-full" />;
+  return (
+    <form
+      className="academy-card mt-6 grid gap-3"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        await api(
+          "/academy/api/admin/settings",
+          {
+            guaranteeText: String(form.get("guaranteeText") || ""),
+            instructorName: String(form.get("instructorName") || ""),
+            instructorRole: String(form.get("instructorRole") || ""),
+            instructorPhoto: String(form.get("instructorPhoto") || ""),
+            instructorBio: String(form.get("instructorBio") || ""),
+            instructorIsPlaceholder: form.get("instructorIsPlaceholder") === "on",
+          },
+          "PUT",
+        );
+        onSaved();
+      }}
+    >
+      <label>
+        <span className="text-sm text-muted">טקסט ההבטחה</span>
+        <textarea name="guaranteeText" defaultValue={settings.guaranteeText} className="mt-1 min-h-24 w-full rounded-2xl border border-line bg-transparent px-3 py-2" />
+      </label>
+      <label>
+        <span className="text-sm text-muted">שם המרצה</span>
+        <input name="instructorName" defaultValue={settings.instructorName} className="mt-1 w-full rounded-2xl border border-line bg-transparent px-3 py-2" />
+      </label>
+      <label>
+        <span className="text-sm text-muted">תפקיד</span>
+        <input name="instructorRole" defaultValue={settings.instructorRole} className="mt-1 w-full rounded-2xl border border-line bg-transparent px-3 py-2" />
+      </label>
+      <label>
+        <span className="text-sm text-muted">כתובת תמונה</span>
+        <input name="instructorPhoto" defaultValue={settings.instructorPhoto} className="mt-1 w-full rounded-2xl border border-line bg-transparent px-3 py-2" dir="ltr" />
+      </label>
+      <label>
+        <span className="text-sm text-muted">ביוגרפיה</span>
+        <textarea name="instructorBio" defaultValue={settings.instructorBio} className="mt-1 min-h-24 w-full rounded-2xl border border-line bg-transparent px-3 py-2" />
+      </label>
+      <label className="flex items-center gap-2">
+        <input name="instructorIsPlaceholder" type="checkbox" defaultChecked={settings.instructorIsPlaceholder} />
+        זה עדיין טקסט זמני, לא אדם אמיתי
+      </label>
+      <button className="academy-btn w-fit" type="submit">שמירה</button>
+    </form>
   );
 }
 
