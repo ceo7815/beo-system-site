@@ -20,13 +20,13 @@ export function CertificateView({ id }: { id: string }) {
     <main className="academy-card mx-auto max-w-2xl text-center">
       <p className="academy-kicker">תעודת סיום</p>
       <h1 className="mt-4 text-4xl font-semibold">{certificate.studentName}</h1>
-      <p className="mt-4 text-lg">השלים את {certificate.courseTitle}</p>
+      <p className="mt-4 text-lg">על השלמת {certificate.courseTitle}</p>
       <p className="mt-2 text-muted">{new Date(certificate.issuedAt).toLocaleDateString("he-IL")}</p>
       <p className="mt-6 text-sm" dir="ltr">
         {certificate.verificationId}
       </p>
       <button className="academy-btn mt-6" type="button" onClick={() => window.print()}>
-        הדפסה או שמירה לקובץ PDF
+        הדפסה
       </button>
     </main>
   );

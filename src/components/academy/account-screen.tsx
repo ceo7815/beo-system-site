@@ -72,7 +72,7 @@ export function AccountScreen() {
       </button>
       {error ? <p className="mt-4 text-brand-hot">{error}</p> : null}
       <section className="mt-8">
-        <h2 className="text-2xl font-semibold">הקורסים שלי</h2>
+        <h2 className="text-2xl font-semibold">הקורסים שלכם</h2>
         {courses && courses.length === 0 ? (
           <p className="mt-4 leading-7 text-muted">
             עדיין אין קורס פתוח.{" "}

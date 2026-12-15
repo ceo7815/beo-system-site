@@ -193,15 +193,15 @@ export function LessonScreen({ courseSlug, lessonSlug }: { courseSlug: string; l
               )}
             </div>
             <button className="academy-btn secondary mt-4" type="button" onClick={() => mark(!data.completed)}>
-              {data.completed ? "סומן כהושלם" : "סיימתי את השיעור"}
+              {data.completed ? "סומן כהושלם" : "סמנו שהשיעור הושלם"}
             </button>
             <section className="academy-card mt-4">
-              <h2 className="text-xl font-semibold">ההערות שלי</h2>
+              <h2 className="text-xl font-semibold">ההערות שלכם</h2>
               <textarea
                 value={personalNote}
                 onChange={(event) => setPersonalNote(event.target.value)}
                 className="mt-3 min-h-28 w-full rounded-2xl border border-line bg-transparent px-4 py-3"
-                placeholder="הערות אישיות לשיעור. נשמרות רק בחשבון שלך."
+                placeholder="הערות לשיעור. נשמרות רק בחשבון שלכם."
               />
               <button
                 className="academy-btn secondary mt-3"

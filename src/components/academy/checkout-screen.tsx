@@ -147,15 +147,14 @@ export function CheckoutScreen() {
       <label className="mt-4 flex items-start gap-2">
         <input type="checkbox" checked={terms} onChange={(event) => setTerms(event.target.checked)} />
         <span>
-          קראתי ואני מסכים ל
-          <Link className="text-brand-hot" href="/academy/legal/terms"> תנאי הרכישה </Link>
-          ול
-          <Link className="text-brand-hot" href="/academy/legal/refund"> מדיניות הביטול וההחזר</Link>
+          קראנו ואנחנו מסכימים <Link className="text-brand-hot" href="/academy/legal/terms">לתנאי הרכישה</Link>
+          {" "}
+          ו<Link className="text-brand-hot" href="/academy/legal/refund">למדיניות הביטול וההחזר</Link>.
         </span>
       </label>
       <label className="mt-3 flex items-start gap-2">
         <input type="checkbox" checked={marketing} onChange={(event) => setMarketing(event.target.checked)} />
-        <span>אני מסכים לקבל הודעות שיווקיות. אפשר להסיר בכל עת. זה לא נדרש כדי לקנות.</span>
+        <span>אנחנו מסכימים לקבל הודעות שיווקיות. אפשר להסיר אותן בכל עת. הסימון הזה לא נדרש כדי לקנות.</span>
       </label>
       <form className="mt-4 flex flex-col gap-3 sm:flex-row" onSubmit={applyCoupon}>
         <label className="flex-1">
@@ -224,7 +223,7 @@ export function TestPayScreen() {
 
   return (
     <main className="mx-auto max-w-lg">
-      <p className="academy-kicker">TEST</p>
+      <p className="academy-kicker">בדיקה</p>
       <h1 className="mt-3 text-4xl font-semibold">אישור תשלום בדיקה</h1>
       <p className="mt-4 leading-7">{message}</p>
       {total !== null ? <p className="mt-4 text-2xl font-semibold">{ils(total)}</p> : <Skeleton className="mt-4 h-8 w-32" />}

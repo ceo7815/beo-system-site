@@ -119,7 +119,7 @@ export default async function CourseSalesPage({ params }: { params: Promise<{ sl
 
       <section id="preview" className="mt-12 scroll-mt-8">
         <h2 className="text-3xl font-semibold">השיעור הראשון פתוח</h2>
-        <p className="mt-3 max-w-2xl leading-7 text-muted">אפשר לקרוא אותו כאן בלי חשבון. אימייל הוא רשות, כדי שנשמור שביקשתם את השיעור.</p>
+        <p className="mt-3 max-w-2xl leading-7 text-muted">אפשר לקרוא אותו כאן בלי חשבון. השארת אימייל היא רשות, כדי שנזכור שביקשתם את השיעור.</p>
         <PreviewLeadForm courseSlug={course.slug} />
         {first ? (
           <article className="academy-card mt-6">

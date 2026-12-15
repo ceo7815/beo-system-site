@@ -13,7 +13,7 @@ export const defaultBundles: Omit<Bundle, "id">[] = [
   {
     slug: "business-pack",
     title: "חבילת עסק וסוכנים",
-    description: "אוטומציה לעסק ובניית סוכני AI, במחיר אחד.",
+    description: "אוטומציה לעסק ובניית סוכנים, במחיר אחד.",
     courseSlugs: ["ai-for-business", "ai-agents"],
     priceIls: 1394,
     active: true,
@@ -49,7 +49,7 @@ export const defaultCoupons: Omit<Coupon, "id" | "uses">[] = [
 
 export const defaultSettings: AcademySettings = {
   guaranteeText:
-    "14 יום להחזר מלא מיום הרכישה. כותבים לנו למייל של האקדמיה ומציינים את מספר ההזמנה. ההחזר הוא הבטחה מסחרית של ביו סיסטם, בנוסף למה שקבוע בחוק.",
+    "14 יום להחזר מלא מיום הרכישה. כותבים לנו לאימייל של האקדמיה ומציינים את מספר ההזמנה. ההחזר הוא הבטחה מסחרית של ביו סיסטם, בנוסף למה שקבוע בחוק.",
   instructorName: "השם של המרצה יופיע כאן",
   instructorRole: "ביו סיסטם",
   instructorPhoto: "",
@@ -60,4 +60,4 @@ export const defaultSettings: AcademySettings = {
 
 export const DEV_ADMIN_EMAIL = "admin@beosystem.test";
 export const DEV_ADMIN_PASSWORD = "academy-admin-dev";
-export const DEV_ADMIN_NAME = "מנהל האקדמיה";
+export const DEV_ADMIN_NAME = "הנהלת האקדמיה";
