@@ -46,6 +46,7 @@ export type DbShape = {
   onboarding: OnboardingMail[];
   cancellations: Cancellation[];
   webhookKeys: string[];
+  sentMails: string[];
 };
 
 export function emptyDb(): DbShape {
@@ -68,6 +69,7 @@ export function emptyDb(): DbShape {
     onboarding: [],
     cancellations: [],
     webhookKeys: [],
+    sentMails: [],
   };
 }
 
@@ -705,6 +707,21 @@ export class MemoryStore {
     this.afterWrite();
   }
 
+  /** One row per order and mail kind. False means that email was already accepted. */
+  async claimSentMail(orderId: string, kind: string): Promise<boolean> {
+    const key = `${orderId}:${kind}`;
+    if (this.db.sentMails.includes(key)) return false;
+    this.db.sentMails.push(key);
+    this.afterWrite();
+    return true;
+  }
+
+  async releaseSentMail(orderId: string, kind: string): Promise<void> {
+    const key = `${orderId}:${kind}`;
+    this.db.sentMails = this.db.sentMails.filter((item) => item !== key);
+    this.afterWrite();
+  }
+
   async unsubscribe(email: string): Promise<void> {
     const normalized = email.trim().toLowerCase();
     const user = this.db.users.find((row) => row.email === normalized);
@@ -743,6 +760,7 @@ export class FileStore extends MemoryStore {
         cancellations: parsed.cancellations || [],
         prices: parsed.prices || [],
         webhookKeys: parsed.webhookKeys || [],
+        sentMails: parsed.sentMails || [],
       };
     } catch {
       this.db = emptyDb();

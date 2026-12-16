@@ -116,39 +116,50 @@ const CONTACT = "ceo@beosystem.com";
 
 export function purchaseEmail(input: {
   name: string;
+  email: string;
   titles: string[];
   totalIls: number;
   orderId: string;
   accessUntil: string;
   chargeInAed: boolean;
-  loginUrl?: string;
-  passwordUrl?: string;
+  learnUrl: string;
+  learnLabel: string;
+  loginUrl: string;
+  passwordUrl: string;
+  refundUrl: string;
 }): MailMessage {
-  const list = input.titles.map((title) => `<li>${escapeHtml(title)}</li>`).join("");
+  const list = input.titles.map((title) => `<li style="margin:0 0 6px">${escapeHtml(title)}</li>`).join("");
   const until = escapeHtml(formatDate(input.accessUntil));
   const charge = input.chargeInAed
-    ? `הסכום המוצג הוא ${input.totalIls} ש״ח. החיוב מתבצע בדירהם (AED) לפי שער קבוע.`
-    : `הסכום הוא ${input.totalIls} ש״ח.`;
+    ? `שולם ${input.totalIls} ש״ח. החיוב בכרטיס בוצע בדירהם (AED) לפי השער של היום.`
+    : `שולם ${input.totalIls} ש״ח.`;
+  const button = (href: string, label: string) =>
+    `<a href="${escapeHtml(href)}" style="display:block;margin:16px 0;padding:14px 18px;background:#5b2bb5;color:#ffffff;text-decoration:none;border-radius:14px;font-weight:700;text-align:center">${escapeHtml(label)}</a>`;
   return {
     to: "",
     subject: "אישור רכישה, אקדמיית Beo",
-    html: `<div dir="rtl" style="font-family:Arial,sans-serif;line-height:1.7">
-      <p>שלום ${escapeHtml(input.name)},</p>
-      <p>התשלום התקבל והגישה לקורס נפתחה.</p>
-      <p>המוכר: ${SELLER}</p>
-      <p>מספר הזמנה: ${escapeHtml(input.orderId)}</p>
-      <p>הקורס:</p>
-      <ul>${list}</ul>
-      <p>${charge}</p>
-      <p>תקופת הגישה: 12 חודשים מיום הרכישה, עד ${until}.</p>
-      <p>אפשר לבטל באזור האישי, או בדוא״ל אל ${CONTACT}. החזר מלא בתוך 14 יום מיום הרכישה, בלי דמי ביטול ובלי תלות בהתקדמות. ההחזר יועבר לאמצעי התשלום בתוך 14 יום מקבלת בקשת הביטול.</p>
-      <p>חשבונית מס או קבלה תישלח בדוא״ל בנפרד. היא לא מופקת אוטומטית באתר.</p>
-      <p><a href="https://beosystem.com/academy/account">לאזור האישי</a></p>
-      ${input.loginUrl ? `<p><a href="${escapeHtml(input.loginUrl)}">קישור כניסה חד פעמי</a>. הוא תקף ל 7 ימים.</p>` : ""}
-      ${input.passwordUrl ? `<p><a href="${escapeHtml(input.passwordUrl)}">בחירת סיסמה</a>. הקישור תקף ל 7 ימים.</p>` : ""}
-      <p><a href="https://beosystem.com/academy/legal/refund">מדיניות הביטול וההחזר</a></p>
-      <p>${SELLER}</p>
-    </div>`,
+    html: `<!DOCTYPE html><html lang="he" dir="rtl"><body style="margin:0;background:#f7f7fb;color:#1c1430;font-family:Arial,sans-serif;line-height:1.7">
+      <div style="max-width:480px;margin:0 auto;padding:24px 16px">
+        <div style="background:#ffffff;border-radius:20px;padding:24px 20px">
+          <p style="margin:0 0 12px">שלום ${escapeHtml(input.name)},</p>
+          <p style="margin:0 0 12px">התשלום התקבל והגישה נפתחה.</p>
+          <p style="margin:0 0 4px">המוכר: ${SELLER}</p>
+          <p style="margin:0 0 4px">מספר הזמנה: ${escapeHtml(input.orderId)}</p>
+          <p style="margin:12px 0 4px">הקורס:</p>
+          <ul style="margin:0 0 12px;padding:0 18px 0 0">${list}</ul>
+          <p style="margin:0 0 12px">${charge}</p>
+          <p style="margin:0 0 12px">תקופת הגישה: 12 חודשים מיום הרכישה, עד ${until}.</p>
+          ${button(input.learnUrl, input.learnLabel)}
+          <p style="margin:0 0 8px">הכניסה היא עם האימייל ${escapeHtml(input.email)}.</p>
+          <p style="margin:0 0 8px"><a href="${escapeHtml(input.loginUrl)}">קישור כניסה</a>. הוא נפתח בכפתור בעמוד, ותקף ל 72 שעות.</p>
+          <p style="margin:0 0 12px"><a href="${escapeHtml(input.passwordUrl)}">בחירת סיסמה</a>. גם הקישור הזה תקף ל 72 שעות.</p>
+          <p style="margin:0 0 8px">החזר מלא בתוך 14 יום מיום הרכישה, בלי דמי ביטול ובלי תלות בהתקדמות. אפשר לבטל באזור האישי או לכתוב אל ${CONTACT}.</p>
+          <p style="margin:0 0 8px">חשבונית מס או קבלה תישלח בדוא״ל בנפרד.</p>
+          <p style="margin:0"><a href="${escapeHtml(input.refundUrl)}">מדיניות הביטול וההחזר</a></p>
+        </div>
+        <p style="color:#3f3854;font-size:13px;margin:16px 0 0">${SELLER}</p>
+      </div>
+    </body></html>`,
   };
 }
 

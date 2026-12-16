@@ -2,6 +2,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { sessionSecret } from "./crypto";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+/** First access links in the purchase email. */
+export const FIRST_ACCESS_MS = 72 * 60 * 60 * 1000;
 
 export type MagicPurpose = "login" | "password";
 
@@ -12,8 +14,8 @@ export type MagicClaims = {
   exp: number;
 };
 
-export function magicToken(claims: Omit<MagicClaims, "exp">, now = Date.now()): string {
-  const body = Buffer.from(JSON.stringify({ ...claims, exp: now + WEEK_MS })).toString("base64url");
+export function magicToken(claims: Omit<MagicClaims, "exp">, now = Date.now(), ttl = WEEK_MS): string {
+  const body = Buffer.from(JSON.stringify({ ...claims, exp: now + ttl })).toString("base64url");
   const sig = createHmac("sha256", sessionSecret()).update(`magic:${body}`).digest("base64url");
   return `${body}.${sig}`;
 }

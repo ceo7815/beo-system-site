@@ -39,9 +39,7 @@ function poolFor(connectionString: string): Pool {
     idleTimeoutMillis: 20_000,
     connectionTimeoutMillis: 10_000,
     application_name: "beo-academy",
-  });
-  pool.on("connect", (client) => {
-    void client.query("select set_config('search_path', 'academy', false)");
+    options: "-c search_path=academy",
   });
   pools.set(connectionString, pool);
   return pool;
@@ -651,6 +649,18 @@ export class PostgresStore extends MemoryStore {
 
   async releaseWebhook(provider: string, eventKey: string): Promise<void> {
     await this.rows("delete from academy.webhook_events where provider = $1 and event_key = $2", [provider, eventKey]);
+  }
+
+  async claimSentMail(orderId: string, kind: string): Promise<boolean> {
+    const row = await this.one(
+      "insert into academy.sent_mails (order_id, kind) values ($1, $2) on conflict do nothing returning kind",
+      [orderId, kind],
+    );
+    return Boolean(row);
+  }
+
+  async releaseSentMail(orderId: string, kind: string): Promise<void> {
+    await this.rows("delete from academy.sent_mails where order_id = $1 and kind = $2", [orderId, kind]);
   }
 
   private async page<T>(table: string, orderColumn: string, map: (row: Row) => T, page = 1, pageSize = 20): Promise<Page<T>> {

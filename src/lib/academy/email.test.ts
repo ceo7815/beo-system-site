@@ -60,13 +60,17 @@ test("cloudflare is the default mail provider and resend is the fallback", async
 
     const order = purchaseEmail({
       name: "נועה",
+      email: "student@example.com",
       titles: ["קורס"],
       totalIls: 297,
       orderId: "order-1",
       accessUntil: "2027-12-16T00:00:00.000Z",
       chargeInAed: true,
+      learnUrl: "https://beosystem.com/academy/learn/chatgpt-from-zero",
+      learnLabel: "מתחילים ללמוד",
       loginUrl: "https://beosystem.com/academy/magic?token=a",
       passwordUrl: "https://beosystem.com/academy/set-password?token=b",
+      refundUrl: "https://beosystem.com/academy/legal/refund",
     });
     assert.match(order.html, /dir="rtl"/);
     assert.match(order.html, /קישור כניסה/);

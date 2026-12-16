@@ -207,11 +207,17 @@ test("ziina fils, signed webhook, expiry and cancel", async () => {
 
     const mail = purchaseEmail({
       name: "בדיקה",
+      email: "student@example.com",
       titles: ["קורס"],
       totalIls: 297,
       orderId: fresh.order.id,
       accessUntil: new Date().toISOString(),
       chargeInAed: true,
+      learnUrl: "https://beosystem.com/academy/learn/chatgpt-from-zero",
+      learnLabel: "מתחילים ללמוד",
+      loginUrl: "https://beosystem.com/academy/magic?token=a",
+      passwordUrl: "https://beosystem.com/academy/set-password?token=b",
+      refundUrl: "https://beosystem.com/academy/legal/refund",
     });
     assert.match(mail.html, /Beo Systems L\.L\.C/);
     assert.match(mail.html, new RegExp(fresh.order.id));
