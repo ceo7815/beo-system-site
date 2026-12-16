@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ACCESS_LABEL } from "@/lib/academy/access";
-import { academyPixelId } from "@/lib/academy/meta-id";
 import { aedChargeNote, formatIls } from "@/lib/academy/money";
 import { PriceTag } from "@/components/academy/parts";
 
@@ -57,24 +56,10 @@ declare global {
 }
 
 const CONSENT_KEY = "academy_meta_consent";
+const ACADEMY_META_PIXEL_ID = "1538437854869685";
 
 export function hasMetaConsent(): boolean {
   return window.localStorage.getItem(CONSENT_KEY) === "yes";
-}
-
-function browserCookie(name: string): string {
-  const row = document.cookie.split("; ").find((item) => item.startsWith(`${name}=`));
-  return row ? decodeURIComponent(row.slice(name.length + 1)) : "";
-}
-
-export function metaMatchParams(): { metaConsent: boolean; fbp: string; fbc: string; fbclid: string } {
-  const fbclid = new URLSearchParams(window.location.search).get("fbclid") || "";
-  return {
-    metaConsent: hasMetaConsent(),
-    fbp: browserCookie("_fbp"),
-    fbc: browserCookie("_fbc") || (fbclid ? `fb.1.${Date.now()}.${fbclid}` : ""),
-    fbclid,
-  };
 }
 
 export function AcademyConsent() {
@@ -129,29 +114,24 @@ function loadPixel(pixelId: string) {
   window.fbq("init", pixelId);
 }
 
+let lastPageView = "";
+let lastViewContent = "";
+
 export function MetaPixel() {
-  const pixelId = academyPixelId();
+  const pathname = usePathname();
   useEffect(() => {
-    if (!pixelId) return;
     const send = () => {
       if (!hasMetaConsent()) return;
-      loadPixel(pixelId);
-      const eventId = crypto.randomUUID();
-      const match = metaMatchParams();
-      window.fbq?.("track", "PageView", {}, { eventID: eventId });
-      void api("/academy/api/meta", {
-        eventName: "PageView",
-        eventId,
-        eventSourceUrl: window.location.href,
-        fbp: match.fbp,
-        fbc: match.fbc,
-        consent: true,
-      }).catch(() => undefined);
+      const key = `PageView:${window.location.pathname}`;
+      if (lastPageView === key) return;
+      lastPageView = key;
+      loadPixel(ACADEMY_META_PIXEL_ID);
+      window.fbq?.("track", "PageView", {}, { eventID: crypto.randomUUID() });
     };
     send();
     window.addEventListener("academy-meta-consent", send);
     return () => window.removeEventListener("academy-meta-consent", send);
-  }, [pixelId]);
+  }, [pathname]);
   return null;
 }
 
@@ -166,33 +146,20 @@ export function TrackView({
   value: number;
   currency?: "ILS" | "AED";
 }) {
-  const pixelId = academyPixelId();
   useEffect(() => {
-    if (!pixelId) return;
     const send = () => {
       if (!hasMetaConsent()) return;
-      const eventId = crypto.randomUUID();
-      const match = metaMatchParams();
+      const key = `ViewContent:${contentId}:${currency}:${value}`;
+      if (lastViewContent === key) return;
+      lastViewContent = key;
+      loadPixel(ACADEMY_META_PIXEL_ID);
       const payload = { content_ids: [contentId], content_name: contentName, content_type: "product", value, currency };
-      window.fbq?.("track", "ViewContent", payload, { eventID: eventId });
-      void api("/academy/api/meta", {
-        eventName: "ViewContent",
-        eventId,
-        eventSourceUrl: window.location.href,
-        value,
-        currency,
-        contentIds: [contentId],
-        contentName,
-        contentType: "product",
-        fbp: match.fbp,
-        fbc: match.fbc,
-        consent: true,
-      }).catch(() => undefined);
+      window.fbq?.("track", "ViewContent", payload, { eventID: crypto.randomUUID() });
     };
     send();
     window.addEventListener("academy-meta-consent", send);
     return () => window.removeEventListener("academy-meta-consent", send);
-  }, [contentId, contentName, currency, pixelId, value]);
+  }, [contentId, contentName, currency, value]);
   return null;
 }
 
@@ -203,8 +170,8 @@ export function trackBrowser(
   contentIds: string[],
   currency: "ILS" | "AED" = "ILS",
 ) {
-  const pixelId = academyPixelId();
-  if (!pixelId || !hasMetaConsent() || !eventId) return;
+  if (!hasMetaConsent() || !eventId) return;
+  loadPixel(ACADEMY_META_PIXEL_ID);
   window.fbq?.("track", name, { value, currency, content_ids: contentIds, content_type: "product" }, { eventID: eventId });
 }
 

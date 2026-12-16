@@ -11,7 +11,6 @@ import { academyPublicBase, academyUrl } from "./public-url";
 import { canIssueCertificate, runOnboarding, scheduleOnboarding, verifyUnsubscribe } from "./engagement";
 import { issueInvoice } from "./invoice";
 import { defaultMaxInstallments, formatInstallmentPlan, planInstallments } from "./installments";
-import { clientIpAddress, commerceValue, purchaseEventId, sendMetaEvent } from "./meta";
 import { applyUpsellDiscount, upsellFor } from "./sales-copy";
 import { isPaymentTest } from "./test-product";
 import {
@@ -257,27 +256,6 @@ async function grantPaid(store: MemoryStore, orderId: string, providerRef: strin
         }
       }
     }
-    if (result.order.metaConsent && !result.order.courseSlugs.every(isPaymentTest)) {
-      const arabic = result.order.locale === "ar";
-      const price = commerceValue(result.order);
-      const thankYou = arabic ? `/academy/ar/thank-you?order=${result.order.id}` : `/academy/thank-you?order=${result.order.id}`;
-      void sendMetaEvent({
-        eventName: "Purchase",
-        eventId: purchaseEventId(result.order.id),
-        eventSourceUrl: new URL(request.url).origin + thankYou,
-        value: price.value,
-        currency: price.currency,
-        contentIds: result.order.courseSlugs,
-        contentType: "product",
-        email: user?.email,
-        phone: result.order.phone || user?.phone,
-        firstName: user?.name,
-        fbp: result.order.fbp,
-        fbc: result.order.fbc,
-        clientIp: clientIpAddress(request.headers.get("x-forwarded-for")),
-        userAgent: request.headers.get("user-agent"),
-      });
-    }
   }
   return result;
 }
@@ -508,26 +486,6 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
           chargeCurrency: start.chargeCurrency ?? null,
           metaConsent: body.metaConsent === true,
         });
-        if (body.metaConsent === true && !created.order.courseSlugs.every(isPaymentTest)) {
-          const price = commerceValue(created.order);
-          const checkoutPath = created.order.locale === "ar" ? "/academy/ar/checkout" : "/academy/checkout";
-          void sendMetaEvent({
-            eventName: "InitiateCheckout",
-            eventId: created.order.eventId,
-            eventSourceUrl: new URL(request.url).origin + checkoutPath,
-            value: price.value,
-            currency: price.currency,
-            contentIds: created.order.courseSlugs,
-            contentType: "product",
-            email: user.email,
-            phone: created.order.phone || user.phone,
-            firstName: user.name,
-            fbp: created.order.fbp,
-            fbc: created.order.fbc,
-            clientIp: clientIpAddress(request.headers.get("x-forwarded-for")),
-            userAgent: request.headers.get("user-agent"),
-          });
-        }
         return json({
           orderId: created.order.id,
           eventId: created.order.eventId,
@@ -795,32 +753,6 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
         await store.releaseWebhook("ziina", eventKey);
         throw error;
       }
-    }
-
-    if (parts[0] === "meta" && method === "POST") {
-      const body = await readJson(request);
-      if (body.consent !== true) return json({ skipped: true });
-      const eventName = String(body.eventName || "");
-      const eventId = String(body.eventId || "");
-      if (!eventId || !["PageView", "ViewContent", "InitiateCheckout"].includes(eventName)) {
-        return json({ skipped: true });
-      }
-      const currency = body.currency === "AED" ? "AED" : "ILS";
-      void sendMetaEvent({
-        eventName: eventName as "PageView" | "ViewContent" | "InitiateCheckout",
-        eventId,
-        eventSourceUrl: typeof body.eventSourceUrl === "string" ? body.eventSourceUrl : undefined,
-        value: typeof body.value === "number" ? body.value : undefined,
-        currency,
-        contentIds: Array.isArray(body.contentIds) ? body.contentIds.map(String) : undefined,
-        contentName: typeof body.contentName === "string" ? body.contentName : undefined,
-        contentType: body.contentType === "product" || eventName === "ViewContent" ? "product" : undefined,
-        clientIp: clientIpAddress(request.headers.get("x-forwarded-for")),
-        userAgent: request.headers.get("user-agent"),
-        fbp: typeof body.fbp === "string" ? body.fbp.slice(0, 200) : undefined,
-        fbc: typeof body.fbc === "string" ? body.fbc.slice(0, 200) : undefined,
-      });
-      return json({ accepted: true });
     }
 
     if (parts[0] === "learn" && parts[1] && method === "GET" && parts.length === 2) {

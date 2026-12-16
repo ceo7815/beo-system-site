@@ -1,5 +1,4 @@
 import type { NextConfig } from "next";
-import { ACADEMY_META_PIXEL_DEFAULT } from "./src/lib/academy/meta-id";
 
 /**
  * Marketing pages stay a static export.
@@ -15,13 +14,6 @@ import { ACADEMY_META_PIXEL_DEFAULT } from "./src/lib/academy/meta-id";
 const academyServer = process.env.ACADEMY_SERVER === "1";
 
 const nextConfig: NextConfig = {
-  env: {
-    NEXT_PUBLIC_ACADEMY_META_PIXEL_ID:
-      process.env.ACADEMY_META_PIXEL_ID ||
-      process.env.NEXT_PUBLIC_ACADEMY_META_PIXEL_ID ||
-      process.env.META_PIXEL_ID ||
-      ACADEMY_META_PIXEL_DEFAULT,
-  },
   ...(academyServer
     ? { assetPrefix: "/academy", output: "standalone" as const, serverExternalPackages: ["pg"] }
     : { output: "export" as const }),
