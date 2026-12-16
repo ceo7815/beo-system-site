@@ -25,6 +25,11 @@ test("a purchase sends one email and its academy links respond", async () => {
   env.CF_EMAIL_API_TOKEN = "token";
   resetStoreForTests();
   const original = globalThis.fetch;
+  const originalLog = console.log;
+  const lines: string[] = [];
+  console.log = (...args: unknown[]) => {
+    lines.push(args.map((item) => String(item)).join(" "));
+  };
   const sent: { subject: string; html: string; text: string }[] = [];
   globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body || "{}")) as { subject?: string; html?: string; text?: string };
@@ -65,6 +70,10 @@ test("a purchase sends one email and its academy links respond", async () => {
       }),
     );
     assert.equal(sent.length, 1);
+    const logs = lines.filter((line) => line.includes("\"event\""));
+    assert.equal(logs.filter((line) => line.includes("\"email.sent\"")).length, 1);
+    assert.equal(logs.filter((line) => line.includes("\"email.failed\"")).length, 0);
+    assert.equal(logs.some((line) => line.includes("purchase-mail@example.com")), false);
     assert.match(sent[0].subject, /אישור רכישה/);
     assert.match(sent[0].html, /Beo Systems L\.L\.C/);
     assert.match(sent[0].html, /purchase-mail@example.com/);
@@ -102,6 +111,7 @@ test("a purchase sends one email and its academy links respond", async () => {
     assert.equal(second.status, 400);
   } finally {
     globalThis.fetch = original;
+    console.log = originalLog;
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete env[key];
       else env[key] = value;

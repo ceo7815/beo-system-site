@@ -163,8 +163,13 @@ function asCoupon(body: Record<string, unknown>, existing?: Coupon): Omit<Coupon
   };
 }
 
+function academyLog(event: "webhook.received" | "order.paid" | "email.sent" | "email.failed", fields: Record<string, string | boolean>) {
+  console.log(JSON.stringify({ ts: new Date().toISOString(), event, ...fields }));
+}
+
 async function grantPaid(store: MemoryStore, orderId: string, providerRef: string, request: Request) {
   const result = await store.markOrderPaid(orderId, providerRef);
+  academyLog("order.paid", { orderId: result.order.id, alreadyPaid: result.alreadyPaid });
   if (!result.alreadyPaid) {
     const user = await store.findUserById(result.order.userId);
     if (user) {
@@ -189,10 +194,17 @@ async function grantPaid(store: MemoryStore, orderId: string, providerRef: strin
             refundUrl: academyUrl("/legal/refund"),
           });
           message.to = user.email;
-          await sendMail(message);
-          if (!result.order.courseSlugs.every(isPaymentTest)) await scheduleOnboarding(store, user);
+          const mailed = await sendMail(message);
+          if (!mailed.sent) {
+            await store.releaseSentMail(result.order.id, "purchase");
+            academyLog("email.failed", { orderId: result.order.id, kind: "purchase", reason: "skipped" });
+          } else {
+            academyLog("email.sent", { orderId: result.order.id, kind: "purchase" });
+            if (!result.order.courseSlugs.every(isPaymentTest)) await scheduleOnboarding(store, user);
+          }
         } catch {
           await store.releaseSentMail(result.order.id, "purchase");
+          academyLog("email.failed", { orderId: result.order.id, kind: "purchase", reason: "error" });
         }
       }
       if ((process.env.ACADEMY_INVOICE_PROVIDER || "").trim()) {
@@ -621,6 +633,7 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
     if (webhook && parts[1] === "test" && method === "POST") {
       const body = await readJson(request);
       const orderId = String(body.orderId || "");
+      academyLog("webhook.received", { provider: "test", orderId });
       const sig = String(body.sig || "");
       if (!verifyTestSignature(orderId, sig)) return json({ error: "חתימה לא תקינה" }, 401);
       const store = await getStore();
@@ -636,6 +649,7 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
 
     if (webhook && parts[1] === "cardcom" && method === "POST") {
       const parsed = await parseCardcomWebhook(request);
+      academyLog("webhook.received", { provider: "cardcom", orderId: parsed.orderId });
       const store = await getStore();
       const eventKey = `${parsed.orderId}:${parsed.status}:${parsed.providerRef}`;
       if (!(await store.claimWebhook("cardcom", eventKey))) return json({ ok: true, alreadyPaid: parsed.status === "paid", duplicate: true });
@@ -654,6 +668,7 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
 
     if (webhook && parts[1] === "stripe" && method === "POST") {
       const parsed = await parseStripeWebhook(request);
+      academyLog("webhook.received", { provider: "stripe", orderId: parsed.orderId });
       const store = await getStore();
       const eventKey = `${parsed.orderId}:${parsed.status}:${parsed.providerRef}`;
       if (!(await store.claimWebhook("stripe", eventKey))) return json({ ok: true, alreadyPaid: parsed.status === "paid", duplicate: true });
@@ -672,6 +687,7 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
 
     if (webhook && parts[1] === "ziina" && method === "POST") {
       const parsed = await parseZiinaWebhook(request);
+      academyLog("webhook.received", { provider: "ziina", orderId: parsed.operationId || "" });
       if (parsed.event !== "payment_intent.status.updated") return json({ ok: true, ignored: true });
       const store = await getStore();
       const byOperation = parsed.operationId ? await store.findOrder(parsed.operationId) : null;
