@@ -11,7 +11,7 @@ import { academyPublicBase, academyUrl } from "./public-url";
 import { canIssueCertificate, runOnboarding, scheduleOnboarding, verifyUnsubscribe } from "./engagement";
 import { issueInvoice } from "./invoice";
 import { defaultMaxInstallments, formatInstallmentPlan, planInstallments } from "./installments";
-import { sendMetaEvent } from "./meta";
+import { clientIpAddress, commerceValue, purchaseEventId, sendMetaEvent } from "./meta";
 import { applyUpsellDiscount, upsellFor } from "./sales-copy";
 import { isPaymentTest } from "./test-product";
 import {
@@ -258,21 +258,25 @@ async function grantPaid(store: MemoryStore, orderId: string, providerRef: strin
       }
     }
     if (result.order.metaConsent && !result.order.courseSlugs.every(isPaymentTest)) {
-      try {
-        await sendMetaEvent({
-          eventName: "Purchase",
-          eventId: result.order.eventId,
-          eventSourceUrl: new URL(request.url).origin + "/academy/checkout/return",
-          value: result.order.totalIls,
-          currency: "ILS",
-          contentIds: result.order.courseSlugs,
-          email: user?.email,
-          clientIp: request.headers.get("x-forwarded-for"),
-          userAgent: request.headers.get("user-agent"),
-        });
-      } catch {
-        /* tracking must not block access */
-      }
+      const arabic = result.order.locale === "ar";
+      const price = commerceValue(result.order);
+      const thankYou = arabic ? `/academy/ar/thank-you?order=${result.order.id}` : `/academy/thank-you?order=${result.order.id}`;
+      void sendMetaEvent({
+        eventName: "Purchase",
+        eventId: purchaseEventId(result.order.id),
+        eventSourceUrl: new URL(request.url).origin + thankYou,
+        value: price.value,
+        currency: price.currency,
+        contentIds: result.order.courseSlugs,
+        contentType: "product",
+        email: user?.email,
+        phone: result.order.phone || user?.phone,
+        firstName: user?.name,
+        fbp: result.order.fbp,
+        fbc: result.order.fbc,
+        clientIp: clientIpAddress(request.headers.get("x-forwarded-for")),
+        userAgent: request.headers.get("user-agent"),
+      });
     }
   }
   return result;
@@ -505,21 +509,24 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
           metaConsent: body.metaConsent === true,
         });
         if (body.metaConsent === true && !created.order.courseSlugs.every(isPaymentTest)) {
-          try {
-            await sendMetaEvent({
-              eventName: "InitiateCheckout",
-              eventId: created.order.eventId,
-              eventSourceUrl: new URL(request.url).origin + "/academy/checkout",
-              value: created.order.totalIls,
-              currency: "ILS",
-              contentIds: created.order.courseSlugs,
-              email: user.email,
-              clientIp: request.headers.get("x-forwarded-for"),
-              userAgent: request.headers.get("user-agent"),
-            });
-          } catch {
-            /* ignore tracking failure */
-          }
+          const price = commerceValue(created.order);
+          const checkoutPath = created.order.locale === "ar" ? "/academy/ar/checkout" : "/academy/checkout";
+          void sendMetaEvent({
+            eventName: "InitiateCheckout",
+            eventId: created.order.eventId,
+            eventSourceUrl: new URL(request.url).origin + checkoutPath,
+            value: price.value,
+            currency: price.currency,
+            contentIds: created.order.courseSlugs,
+            contentType: "product",
+            email: user.email,
+            phone: created.order.phone || user.phone,
+            firstName: user.name,
+            fbp: created.order.fbp,
+            fbc: created.order.fbc,
+            clientIp: clientIpAddress(request.headers.get("x-forwarded-for")),
+            userAgent: request.headers.get("user-agent"),
+          });
         }
         return json({
           orderId: created.order.id,
@@ -566,7 +573,9 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
           id: order.id,
           status: order.status,
           totalIls: order.totalIls,
+          totalAed: order.totalAed,
           currency: order.currency,
+          locale: order.locale,
           items: order.items,
           courseSlugs: order.courseSlugs,
           eventId: order.eventId,
@@ -692,6 +701,9 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
           id: fresh.id,
           status: fresh.status,
           totalIls: fresh.totalIls,
+          totalAed: fresh.totalAed,
+          currency: fresh.currency,
+          locale: fresh.locale,
           items: fresh.items,
           courseSlugs: fresh.courseSlugs,
           eventId: fresh.eventId,
@@ -790,21 +802,25 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
       if (body.consent !== true) return json({ skipped: true });
       const eventName = String(body.eventName || "");
       const eventId = String(body.eventId || "");
-      if (!eventId || !["PageView", "ViewContent", "InitiateCheckout", "Purchase"].includes(eventName)) {
+      if (!eventId || !["PageView", "ViewContent", "InitiateCheckout"].includes(eventName)) {
         return json({ skipped: true });
       }
-      const result = await sendMetaEvent({
-        eventName: eventName as "PageView" | "ViewContent" | "InitiateCheckout" | "Purchase",
+      const currency = body.currency === "AED" ? "AED" : "ILS";
+      void sendMetaEvent({
+        eventName: eventName as "PageView" | "ViewContent" | "InitiateCheckout",
         eventId,
         eventSourceUrl: typeof body.eventSourceUrl === "string" ? body.eventSourceUrl : undefined,
         value: typeof body.value === "number" ? body.value : undefined,
-        currency: "ILS",
+        currency,
         contentIds: Array.isArray(body.contentIds) ? body.contentIds.map(String) : undefined,
         contentName: typeof body.contentName === "string" ? body.contentName : undefined,
-        clientIp: request.headers.get("x-forwarded-for"),
+        contentType: body.contentType === "product" || eventName === "ViewContent" ? "product" : undefined,
+        clientIp: clientIpAddress(request.headers.get("x-forwarded-for")),
         userAgent: request.headers.get("user-agent"),
+        fbp: typeof body.fbp === "string" ? body.fbp.slice(0, 200) : undefined,
+        fbc: typeof body.fbc === "string" ? body.fbc.slice(0, 200) : undefined,
       });
-      return json(result);
+      return json({ accepted: true });
     }
 
     if (parts[0] === "learn" && parts[1] && method === "GET" && parts.length === 2) {

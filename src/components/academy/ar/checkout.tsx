@@ -8,6 +8,7 @@ import { AR_AGENTS } from "@/lib/academy/ar/copy";
 import { AR_AI_AGENTS_PRICE_AED, arPriceLabel } from "@/lib/academy/ar/pricing";
 import { site } from "@/lib/site";
 import { ArPolicyMark, ArWhatsAppLink } from "@/components/academy/ar/policy";
+import { metaMatchParams, trackBrowser } from "@/components/academy/client";
 
 export function ArCheckout() {
   const [name, setName] = useState("");
@@ -34,6 +35,7 @@ export function ArCheckout() {
       return;
     }
     const params = new URLSearchParams(window.location.search);
+    const match = metaMatchParams();
     const response = await fetch("/academy/api/checkout", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -46,6 +48,10 @@ export function ArCheckout() {
         termsAccepted: true,
         termsVersion: AR_AGENTS.termsVersion,
         installments: 1,
+        metaConsent: match.metaConsent,
+        fbp: match.fbp,
+        fbc: match.fbc,
+        fbclid: match.fbclid,
         utmSource: params.get("utm_source") || "",
         utmMedium: params.get("utm_medium") || "",
         utmCampaign: params.get("utm_campaign") || "",
@@ -53,11 +59,12 @@ export function ArCheckout() {
         utmTerm: params.get("utm_term") || "",
       }),
     });
-    const data = (await response.json().catch(() => ({}))) as { redirectUrl?: string; error?: string };
+    const data = (await response.json().catch(() => ({}))) as { redirectUrl?: string; error?: string; eventId?: string };
     if (!response.ok || !data.redirectUrl) {
       setMessage(data.error || AR_AGENTS.payPending);
       return;
     }
+    if (data.eventId) trackBrowser("InitiateCheckout", data.eventId, price, ["ai-agents"], "AED");
     window.location.assign(data.redirectUrl);
   }
 

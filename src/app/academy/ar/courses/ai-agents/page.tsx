@@ -11,6 +11,7 @@ import { AR_AGENTS } from "@/lib/academy/ar/copy";
 import { arPriceLabel, AR_AI_AGENTS_PRICE_AED } from "@/lib/academy/ar/pricing";
 import { site } from "@/lib/site";
 import { ArPolicyMark, ArWhatsAppLink } from "@/components/academy/ar/policy";
+import { TrackView } from "@/components/academy/client";
 
 export const metadata: Metadata = {
   title: "وكيل واتساب",
@@ -29,6 +30,7 @@ export default function ArabicAgentsPage() {
 
   return (
     <main className="academy-sales">
+      <TrackView contentId="ai-agents" contentName={AR_AGENTS.headline} value={AR_AI_AGENTS_PRICE_AED} currency="AED" />
       <section>
         {trailer ? <CourseTrailer videoUrl={trailer.videoUrl} poster={cover} title={AR_AGENTS.headline} playLabel="تشغيل المعاينة" labelPrefix="معاينة" /> : null}
         <p className="mt-4 max-w-2xl leading-7">{AR_AGENTS.beo}</p>

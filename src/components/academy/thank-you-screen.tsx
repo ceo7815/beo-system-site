@@ -13,11 +13,13 @@ type Upsell = {
 };
 
 type Paid = {
+  id: string;
   status: string;
   totalIls: number;
+  totalAed: number | null;
+  currency: "ILS" | "AED";
   title: string;
   courseSlug: string;
-  eventId: string;
   upsell: Upsell | null;
 };
 
@@ -37,23 +39,27 @@ export function ThankYouScreen({ locale = "he" }: { locale?: "he" | "ar" }) {
     api<{
       status: string;
       upsell: Upsell | null;
-      order: { status: string; totalIls: number; items: { title: string }[]; courseSlugs: string[]; eventId: string };
+      order: { id: string; status: string; totalIls: number; totalAed?: number | null; currency?: "ILS" | "AED"; items: { title: string }[]; courseSlugs: string[] };
     }>("/academy/api/payments/ziina/confirm", { orderId, intentId })
       .then((data) => {
+        const currency = data.order.currency === "AED" ? "AED" : "ILS";
         const paid = {
+          id: data.order.id,
           status: data.order.status,
           totalIls: data.order.totalIls,
+          totalAed: data.order.totalAed ?? null,
+          currency,
           title: data.order.items[0]?.title || "",
           courseSlug: data.order.courseSlugs[0] || "",
-          eventId: data.order.eventId,
           upsell: data.upsell,
         };
         setOrder(paid);
         if (paid.status === "paid") {
-          const key = `academy-purchase-${paid.eventId}`;
+          const key = `academy-purchase-${paid.id}`;
           if (!sessionStorage.getItem(key)) {
             sessionStorage.setItem(key, "1");
-            trackBrowser("Purchase", paid.eventId, paid.totalIls, data.order.courseSlugs);
+            const value = currency === "AED" ? paid.totalAed ?? 519 : paid.totalIls;
+            trackBrowser("Purchase", paid.id, value, data.order.courseSlugs, currency);
           }
         }
       })

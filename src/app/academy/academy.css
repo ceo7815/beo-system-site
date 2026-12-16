@@ -213,7 +213,6 @@ body:has(.academy-checkout) .academy-frame {
   line-height: 1.4;
 }
 
-body:has(.academy-ar) .academy-consent,
 body:has(.academy-ar) .site-footer,
 body:has(.academy-ar) .cookie-bar,
 body:has(.academy-ar) .a11y-dock,
