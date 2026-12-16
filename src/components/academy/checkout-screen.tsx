@@ -33,12 +33,12 @@ type Offer = {
 const COVER = "https://pub-10424f85937e411287a26bff5d2366e5.r2.dev/covers";
 
 const STATIC_COURSES: Record<string, { title: string; priceIls: number; lessons: number; minutes: number; promise: string }> = {
-  "chatgpt-from-zero": { title: "ChatGPT ובינה מלאכותית מאפס", priceIls: 297, lessons: 24, minutes: 315, promise: "לחסוך שעות עבודה בשבוע, מאפס ובעברית" },
-  "ai-for-business": { title: "AI לעסקים ואוטומציות", priceIls: 697, lessons: 24, minutes: 319, promise: "סדר בפניות ובמעקב, בלי להתחיל מאפס" },
-  "ai-agents": { title: "בניית סוכני AI", priceIls: 897, lessons: 24, minutes: 328, promise: "טיוטה לפנייה, ועצירה לפני שליחה" },
-  "ai-images": { title: "יצירת תמונות ועיצוב באמצעות AI", priceIls: 397, lessons: 24, minutes: 312, promise: "תמונות לעסק בלי מעצב בכל פוסט" },
-  "ai-video": { title: "יצירת סרטונים באמצעות AI", priceIls: 497, lessons: 24, minutes: 320, promise: "סרטון עסקי קצר בלי צוות הפקה" },
-  "vibe-coding": { title: "Vibe Coding: בניית אתרים ואפליקציות בעזרת AI", priceIls: 997, lessons: 24, minutes: 315, promise: "דף או כלי קטן, עם בדיקה לפני פרסום" },
+  "chatgpt-from-zero": { title: "ChatGPT ובינה מלאכותית מאפס", priceIls: 297, lessons: 24, minutes: 315, promise: "לומדים להשתמש ב־ChatGPT ולחסוך שעות עבודה בשבוע. מאפס, בעברית" },
+  "ai-for-business": { title: "AI לעסקים ואוטומציות", priceIls: 697, lessons: 24, minutes: 319, promise: "לומדים להכניס AI לעסק ולחסוך שעות על פניות ומעקב" },
+  "ai-agents": { title: "בניית סוכני AI", priceIls: 897, lessons: 24, minutes: 328, promise: "סוכן AI שקורא פניות בוואטסאפ, ממיין ופותח משימה, ואתם מאשרים" },
+  "ai-images": { title: "יצירת תמונות ועיצוב באמצעות AI", priceIls: 397, lessons: 24, minutes: 312, promise: "לומדים לייצר תמונות לעסק בלי מעצב בכל פוסט" },
+  "ai-video": { title: "יצירת סרטונים באמצעות AI", priceIls: 497, lessons: 24, minutes: 320, promise: "לומדים להפיק סרטון עסקי קצר בלי צוות הפקה" },
+  "vibe-coding": { title: "Vibe Coding: בניית אתרים ואפליקציות בעזרת AI", priceIls: 997, lessons: 24, minutes: 315, promise: "לומדים לבנות דף או כלי קטן עם AI, ולבדוק לפני פרסום" },
 };
 
 const CHECKLIST = [

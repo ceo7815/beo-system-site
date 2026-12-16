@@ -77,6 +77,7 @@ export default async function CourseSalesPage({ params }: { params: Promise<{ sl
         <h1 className="mt-3 text-4xl font-semibold leading-tight md:text-5xl">
           {agents ? "סוכן AI שקורא פניות בוואטסאפ, ממיין ופותח משימה, ואתם מאשרים" : course.title}
         </h1>
+        {agents ? <p className="mt-3 text-lg font-semibold text-brand">לא צריך לדעת לתכנת</p> : null}
         <p className="mt-4 max-w-2xl text-lg leading-8">
           {agents ? `${pub.lessonCount} שיעורים קצרים בעברית. מפנייה אחת יוצאים מיון, טיוטה ומשימה.` : salesPromise(course.slug)}
         </p>
