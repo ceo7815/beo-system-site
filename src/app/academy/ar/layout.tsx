@@ -1,8 +1,10 @@
-import type { Metadata, ReactNode } from "next";
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { Noto_Sans_Arabic } from "next/font/google";
 import Link from "next/link";
 import { AR_AGENTS } from "@/lib/academy/ar/copy";
 import { site } from "@/lib/site";
+import { arWhatsAppHref, arWhatsAppLabel } from "@/lib/academy/ar/contact";
 
 export const metadata: Metadata = {
   title: { default: `${AR_AGENTS.headline} | Beo Systems`, template: "%s | Beo Systems" },
@@ -43,7 +45,7 @@ export default function ArabicAcademyLayout({ children }: { children: ReactNode 
       <footer className="academy-foot">
         <p>{AR_AGENTS.sellerLine}</p>
         <p>{site.email}</p>
-        <p dir="ltr">{site.phone}</p>
+        <p><a href={arWhatsAppHref()} dir="ltr">{arWhatsAppLabel()}</a></p>
         <p className="mt-3 max-w-3xl leading-7">{AR_AGENTS.cancelPolicy}</p>
         <p className="mt-2 flex flex-wrap gap-4">
           <Link href="/academy/ar/legal/terms">{AR_AGENTS.termsTitle}</Link>

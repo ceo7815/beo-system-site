@@ -1,4 +1,4 @@
-import type { ModuleContent } from "../../../../../types";
+import type { ModuleContent } from "../../../../types";
 
 /** Machine translation of the Hebrew tests module. Unverified. */
 export const testsModule = {

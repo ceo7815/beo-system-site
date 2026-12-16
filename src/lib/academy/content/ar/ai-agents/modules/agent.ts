@@ -1,4 +1,4 @@
-import type { ModuleContent } from "../../../../../types";
+import type { ModuleContent } from "../../../../types";
 
 /** Machine translation of the Hebrew agent module. Unverified. */
 export const agentModule = {

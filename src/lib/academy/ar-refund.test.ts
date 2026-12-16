@@ -130,18 +130,18 @@ test("utm campaign defaults by locale and keeps an explicit value", async () => 
   process.env.ZIINA_API_KEY = "test-key";
   process.env.ACADEMY_PUBLIC_URL = "https://beosystem.com/academy";
   const original = globalThis.fetch;
-  let sent: { amount?: number; currency_code?: string } | null = null;
+  const captured: { body: { amount?: number; currency_code?: string } | null } = { body: null };
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (String(input).includes("payment_intent")) {
-      sent = JSON.parse(String(init?.body)) as { amount?: number; currency_code?: string };
+      captured.body = JSON.parse(String(init?.body)) as { amount?: number; currency_code?: string };
       return new Response(JSON.stringify({ id: "pi_ar", redirect_url: "https://pay.ziina.com/pi_ar" }), { status: 200 });
     }
     return original(input, init);
   }) as typeof fetch;
   try {
     const started = await startCheckout({ ...arabic, provider: "ziina" }, "http://127.0.0.1:3456/academy/api/checkout");
-    assert.equal(sent?.amount, 51900);
-    assert.equal(sent?.currency_code, "AED");
+    assert.equal(captured.body?.amount, 51900);
+    assert.equal(captured.body?.currency_code, "AED");
     assert.equal(started.chargeFils, 51900);
   } finally {
     globalThis.fetch = original;

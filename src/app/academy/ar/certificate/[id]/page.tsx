@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ArCertificate } from "@/components/academy/ar/certificate";
 
-export const dynamicParams = true;
+export const dynamicParams = false;
 export const metadata: Metadata = { title: "شهادة إتمام", robots: { index: false, follow: false } };
 
 export function generateStaticParams() {

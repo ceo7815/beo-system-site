@@ -7,6 +7,7 @@ import { coverUrlFor } from "@/lib/academy/cover";
 import { AR_AGENTS } from "@/lib/academy/ar/copy";
 import { AR_AI_AGENTS_PRICE_AED, arPriceLabel } from "@/lib/academy/ar/pricing";
 import { site } from "@/lib/site";
+import { arWhatsAppHref, arWhatsAppLabel } from "@/lib/academy/ar/contact";
 
 export function ArCheckout() {
   const [name, setName] = useState("");
@@ -65,7 +66,7 @@ export function ArCheckout() {
         </p>
         <p className="mt-2 font-semibold">{AR_AGENTS.accessLine}</p>
         <p className="mt-3 leading-7">{AR_AGENTS.cancelPolicy}</p>
-        <p className="mt-3 text-sm leading-6">{AR_AGENTS.sellerLine}. {site.email}. <span dir="ltr">{site.phone}</span></p>
+        <p className="mt-3 text-sm leading-6">{AR_AGENTS.sellerLine}. {site.email}. <a href={arWhatsAppHref()} dir="ltr">{arWhatsAppLabel()}</a></p>
       </article>
       <section>
         <p className="text-sm text-muted">{AR_AGENTS.steps}</p>
@@ -101,7 +102,7 @@ export function ArCheckout() {
             {`${AR_AGENTS.pay} ${arPriceLabel(price)}`}
           </button>
           <p className="text-xs leading-5 text-muted">{AR_AGENTS.trust}</p>
-          <p className="text-xs leading-5 text-muted">{AR_AGENTS.sellerLine}. {site.email}. <span dir="ltr">{site.phone}</span></p>
+          <p className="text-xs leading-5 text-muted">{AR_AGENTS.sellerLine}. {site.email}. <a href={arWhatsAppHref()} dir="ltr">{arWhatsAppLabel()}</a></p>
           <p className="text-xs">
             <Link href="/academy/ar/legal/terms">{AR_AGENTS.termsTitle}</Link>
           </p>

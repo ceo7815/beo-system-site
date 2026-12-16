@@ -7,10 +7,7 @@ import { coverUrlFor } from "@/lib/academy/cover";
 import { AR_AGENTS } from "@/lib/academy/ar/copy";
 import { arPriceLabel, AR_AI_AGENTS_PRICE_AED } from "@/lib/academy/ar/pricing";
 import { site } from "@/lib/site";
-
-function siteLine() {
-  return `${site.email} ${site.phone}`;
-}
+import { arWhatsAppHref, arWhatsAppLabel } from "@/lib/academy/ar/contact";
 
 export const metadata: Metadata = {
   title: "وكيل واتساب",
@@ -41,7 +38,7 @@ export default function ArabicAgentsPage() {
         </p>
         <p className="mt-2 font-semibold">{AR_AGENTS.accessLine}</p>
         <p className="mt-4 max-w-2xl leading-8">{AR_AGENTS.cancelPolicy}</p>
-        <p className="mt-3 text-sm leading-6">{AR_AGENTS.sellerLine}. {siteLine()}</p>
+        <p className="mt-3 text-sm leading-6">{AR_AGENTS.sellerLine}. {site.email}. <a href={arWhatsAppHref()} dir="ltr">{arWhatsAppLabel()}</a></p>
         <p className="mt-2 text-sm text-muted">{AR_AGENTS.payNote}</p>
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
           <Link className="academy-btn" href={buy}>{AR_AGENTS.buy}</Link>
