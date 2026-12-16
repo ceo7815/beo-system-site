@@ -33,6 +33,7 @@ const arabic = Noto_Sans_Arabic({
 export default function ArabicAcademyLayout({ children }: { children: ReactNode }) {
   return (
     <div lang="ar" dir="rtl" className={`${arabic.className} academy-ar`}>
+      <div className="academy-frame">
       <nav className="academy-nav" aria-label="الأكاديمية">
         <Link href="/academy/ar/courses/ai-agents" className="academy-mark" aria-label="Beo Systems">
           Beo
@@ -52,6 +53,7 @@ export default function ArabicAcademyLayout({ children }: { children: ReactNode 
           <Link href="/academy/ar/legal/privacy">{AR_AGENTS.privacyTitle}</Link>
         </p>
       </footer>
+      </div>
     </div>
   );
 }

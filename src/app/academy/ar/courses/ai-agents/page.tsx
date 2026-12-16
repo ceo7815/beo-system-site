@@ -8,6 +8,7 @@ import { AR_AGENTS } from "@/lib/academy/ar/copy";
 import { arPriceLabel, AR_AI_AGENTS_PRICE_AED } from "@/lib/academy/ar/pricing";
 import { site } from "@/lib/site";
 import { arWhatsAppHref, arWhatsAppLabel } from "@/lib/academy/ar/contact";
+import { ArPolicyMark } from "@/components/academy/ar/policy";
 
 export const metadata: Metadata = {
   title: "وكيل واتساب",
@@ -32,12 +33,12 @@ export default function ArabicAgentsPage() {
         <p className="mt-4 max-w-2xl text-lg leading-8">{AR_AGENTS.subline}</p>
         <p className="mt-3 max-w-2xl text-lg font-semibold leading-8">{AR_AGENTS.control}</p>
         <p className="mt-2 text-sm text-muted">{AR_AGENTS.lessonsMeta}</p>
-        <p className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className="text-4xl font-semibold">{arPriceLabel(AR_AI_AGENTS_PRICE_AED)}</span>
-          <span className="leading-7">{AR_AGENTS.priceVat}</span>
+        <p className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="text-4xl font-semibold md:text-5xl">{arPriceLabel(AR_AI_AGENTS_PRICE_AED)}</span>
+          <span className="text-lg leading-7">{AR_AGENTS.priceVat}</span>
         </p>
-        <p className="mt-2 font-semibold">{AR_AGENTS.accessLine}</p>
-        <p className="mt-4 max-w-2xl leading-8">{AR_AGENTS.cancelPolicy}</p>
+        <p className="mt-2 text-lg font-semibold">{AR_AGENTS.accessLine}</p>
+        <ArPolicyMark size="hero" />
         <p className="mt-3 text-sm leading-6">{AR_AGENTS.sellerLine}. {site.email}. <a href={arWhatsAppHref()} dir="ltr">{arWhatsAppLabel()}</a></p>
         <p className="mt-2 text-sm text-muted">{AR_AGENTS.payNote}</p>
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
@@ -46,7 +47,7 @@ export default function ArabicAgentsPage() {
         </div>
       </section>
 
-      <section className="mt-12">
+      <section className="mt-12 grid gap-4 md:grid-cols-2">
         <article className="academy-card">
           <h2 className="text-xl font-semibold">{AR_AGENTS.forWhomTitle}</h2>
           <ul className="mt-3 space-y-2 leading-7">

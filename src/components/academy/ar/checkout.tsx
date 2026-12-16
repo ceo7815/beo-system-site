@@ -8,6 +8,7 @@ import { AR_AGENTS } from "@/lib/academy/ar/copy";
 import { AR_AI_AGENTS_PRICE_AED, arPriceLabel } from "@/lib/academy/ar/pricing";
 import { site } from "@/lib/site";
 import { arWhatsAppHref, arWhatsAppLabel } from "@/lib/academy/ar/contact";
+import { ArPolicyMark } from "@/components/academy/ar/policy";
 
 export function ArCheckout() {
   const [name, setName] = useState("");
@@ -54,7 +55,8 @@ export function ArCheckout() {
   }
 
   return (
-    <main className="academy-ar-checkout mx-auto grid max-w-5xl gap-6 lg:grid-cols-2">
+    <main className="academy-checkout mx-auto grid max-w-5xl gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+      <section className="order-1 lg:order-2">
       <article className="academy-card">
         <CourseCover src={cover} alt={AR_AGENTS.headline} />
         <h2 className="text-2xl font-semibold">{AR_AGENTS.headline}</h2>
@@ -65,10 +67,11 @@ export function ArCheckout() {
           <span className="text-sm leading-6 text-muted">{AR_AGENTS.priceVat}</span>
         </p>
         <p className="mt-2 font-semibold">{AR_AGENTS.accessLine}</p>
-        <p className="mt-3 leading-7">{AR_AGENTS.cancelPolicy}</p>
+        <ArPolicyMark />
         <p className="mt-3 text-sm leading-6">{AR_AGENTS.sellerLine}. {site.email}. <a href={arWhatsAppHref()} dir="ltr">{arWhatsAppLabel()}</a></p>
       </article>
-      <section>
+      </section>
+      <section className="order-2 lg:order-1">
         <p className="text-sm text-muted">{AR_AGENTS.steps}</p>
         <h1 className="mt-2 text-3xl font-semibold">{AR_AGENTS.checkoutTitle}</h1>
         <ul className="mt-4 space-y-2">
@@ -88,7 +91,7 @@ export function ArCheckout() {
             <input required type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full rounded-2xl border border-line px-4 py-3 font-normal" dir="ltr" />
             <span className="mt-1 block text-xs font-normal text-muted">{AR_AGENTS.phoneHint}</span>
           </label>
-          <p className="text-sm leading-7">{AR_AGENTS.cancelPolicy}</p>
+          <ArPolicyMark />
           <p className="text-sm leading-7">{AR_AGENTS.payConsent}</p>
           <label className="flex items-start gap-2 text-sm leading-6">
             <input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />

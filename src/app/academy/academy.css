@@ -213,14 +213,26 @@ body:has(.academy-checkout) .academy-frame {
   line-height: 1.4;
 }
 
-body:has(.academy-ar) .academy-frame > .academy-nav,
-body:has(.academy-ar) .academy-foot,
 body:has(.academy-ar) .academy-consent,
 body:has(.academy-ar) .site-footer,
 body:has(.academy-ar) .cookie-bar,
 body:has(.academy-ar) .hud-chrome,
 body:has(.academy-ar) .hud-logo {
   display: none !important;
+}
+
+.academy-ar {
+  line-height: 1.75;
+  overflow-x: clip;
+}
+
+.academy-ar .academy-kicker {
+  letter-spacing: 0;
+  line-height: 1.6;
+}
+
+.academy-ar .academy-frame {
+  min-width: 0;
 }
 
 .academy-guarantee-icon {
