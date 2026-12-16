@@ -1,3 +1,28 @@
+body:has(.academy-root) {
+  background: #f7f7fb;
+  color: #1c1430;
+}
+
+.academy-root {
+  --bg: #f7f7fb;
+  --bg-elev: #ffffff;
+  --fg: #1c1430;
+  --muted: #3f3854;
+  --brand: #5b2bb5;
+  --brand-hot: #6d3cc4;
+  --line: rgba(28, 20, 48, 0.12);
+  --color-bg: #f7f7fb;
+  --color-bg-elev: #ffffff;
+  --color-fg: #1c1430;
+  --color-muted: #3f3854;
+  --color-brand: #5b2bb5;
+  --color-brand-hot: #6d3cc4;
+  --color-line: rgba(28, 20, 48, 0.12);
+  background: #f7f7fb;
+  color: #1c1430;
+  min-height: 100vh;
+}
+
 .academy-frame {
   margin-inline: auto;
   width: min(1120px, calc(100% - 2rem));
@@ -86,16 +111,18 @@ body:has(.academy-root) .hud-logo {
 .academy-card {
   border: 1px solid var(--line);
   border-radius: 1.5rem;
-  background: rgba(13, 10, 20, 0.72);
+  background: #ffffff;
+  box-shadow: 0 10px 28px rgba(28, 20, 48, 0.06);
   padding: 1.25rem;
 }
 
 .academy-cover {
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  border-radius: 1rem;
+  border-radius: 1.25rem;
   margin-bottom: 1rem;
-  background: linear-gradient(145deg, #241433 0%, #5828a0 52%, #120a1c 100%);
+  background: linear-gradient(145deg, #efe8fb 0%, #d9cff2 52%, #f7f7fb 100%);
+  box-shadow: 0 12px 32px rgba(28, 20, 48, 0.12);
 }
 
 .academy-card > .academy-cover {
@@ -140,9 +167,42 @@ body:has(.academy-root) .hud-logo {
   border: 1px solid var(--line);
 }
 
+.academy-root .bg-white\/10 {
+  background: rgba(28, 20, 48, 0.08);
+}
+
+.academy-root input,
+.academy-root textarea,
+.academy-root select {
+  background: #ffffff;
+  color: #1c1430;
+}
+
+body:has(.academy-checkout) .hud-slate,
+body:has(.academy-checkout) .social-rail,
+body:has(.academy-checkout) .a11y-dock,
+body:has(.academy-checkout) .scroll-progress,
+body:has(.academy-checkout) .site-footer,
+body:has(.academy-checkout) .cookie-bar,
+body:has(.academy-checkout) .academy-consent,
+body:has(.academy-checkout) .academy-foot,
+body:has(.academy-checkout) .academy-nav a:not(.academy-mark) {
+  display: none !important;
+}
+
+body:has(.academy-checkout) .academy-frame {
+  padding-top: 0.75rem;
+}
+
+body:has(.academy-checkout) .academy-checkout .academy-cover {
+  width: min(100%, 16rem);
+  max-height: 9rem;
+  margin-inline: auto;
+}
+
 .academy-skel {
   border-radius: 0.9rem;
-  background: linear-gradient(90deg, rgba(243, 238, 248, 0.04), rgba(243, 238, 248, 0.12), rgba(243, 238, 248, 0.04));
+  background: linear-gradient(90deg, rgba(28, 20, 48, 0.04), rgba(28, 20, 48, 0.1), rgba(28, 20, 48, 0.04));
   background-size: 200% 100%;
   animation: academy-shimmer 1.2s ease-in-out infinite;
 }
@@ -166,7 +226,8 @@ body:has(.academy-root) .hud-logo {
   white-space: pre-wrap;
   border-radius: 1rem;
   border: 1px solid var(--line);
-  background: #100c18;
+  background: #f4f1fa;
+  color: #1c1430;
   padding: 1rem;
   line-height: 1.7;
 }
@@ -178,10 +239,10 @@ body:has(.academy-root) .hud-logo {
   text-align: center;
   border-radius: 1.25rem;
   border: 1px solid var(--line);
-  background:
-    radial-gradient(circle at 20% 20%, rgba(139, 92, 246, 0.28), transparent 42%),
-    #100c18;
+  background: #ffffff;
+  box-shadow: 0 12px 32px rgba(28, 20, 48, 0.08);
   padding: 1.5rem;
+  color: #1c1430;
 }
 
 .academy-chapters summary {
@@ -205,7 +266,7 @@ body:has(.academy-root) .hud-logo {
   border-radius: 999px;
   display: grid;
   place-items: center;
-  background: conic-gradient(var(--brand-hot) calc(var(--p) * 1%), rgba(243, 238, 248, 0.12) 0);
+  background: conic-gradient(#6d3cc4 calc(var(--p) * 1%), rgba(28, 20, 48, 0.1) 0);
 }
 
 .academy-ring span {
@@ -230,7 +291,7 @@ body:has(.academy-root) .hud-logo {
     justify-content: space-between;
     gap: 0.75rem;
     padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
-    background: rgba(6, 4, 10, 0.94);
+    background: rgba(255, 255, 255, 0.96);
     border-top: 1px solid var(--line);
   }
 
@@ -260,7 +321,9 @@ body:has(.academy-root) .hud-logo {
   padding: 1rem 1.1rem;
   border: 1px solid var(--line);
   border-radius: 1.25rem;
-  background: rgba(6, 4, 10, 0.96);
+  background: #ffffff;
+  color: #1c1430;
+  box-shadow: 0 12px 32px rgba(28, 20, 48, 0.12);
 }
 
 .academy-frame {

@@ -1,9 +1,11 @@
+import { randomBytes } from "node:crypto";
 import { readSession, signSession, verifyPassword, hashPassword, dummyPasswordHash } from "./crypto";
 import { courses, getCourse, toPublicCourse } from "./content";
 import { findLesson, presentLesson, progressSummary, canReadLesson, accessExpiry, entitlementActive, entitlementExpiry, REFUND_WINDOW_MS } from "./access";
 import { gradeQuiz, publicQuestions } from "./grade";
 import { buildQuote, createPendingOrder } from "./commerce";
-import { cancelEmail, purchaseEmail, sendMail } from "./email";
+import { cancelEmail, magicLinkEmail, purchaseEmail, sendMail, setPasswordEmail } from "./email";
+import { magicToken } from "./magic";
 import { canIssueCertificate, runOnboarding, scheduleOnboarding, verifyUnsubscribe } from "./engagement";
 import { issueInvoice } from "./invoice";
 import { defaultMaxInstallments, formatInstallmentPlan, planInstallments } from "./installments";
@@ -91,6 +93,23 @@ async function readJson(request: Request): Promise<Record<string, unknown>> {
   return parsed as Record<string, unknown>;
 }
 
+async function signInLinks(store: MemoryStore, user: { id: string; email: string; name: string; loginNonce?: string; passwordNonce?: string }, origin: string) {
+  if (!user.loginNonce) await store.rotateNonce(user.id, "login");
+  if (!user.passwordNonce) await store.rotateNonce(user.id, "password");
+  const fresh = (await store.findUserById(user.id)) || user;
+  const loginToken = magicToken({ email: fresh.email, purpose: "login", nonce: fresh.loginNonce || "" });
+  const passwordToken = magicToken({ email: fresh.email, purpose: "password", nonce: fresh.passwordNonce || "" });
+  return {
+    loginUrl: `${origin}/academy/magic?token=${encodeURIComponent(loginToken)}`,
+    passwordUrl: `${origin}/academy/set-password?token=${encodeURIComponent(passwordToken)}`,
+  };
+}
+
+function phoneOk(value: string): boolean {
+  const digits = value.replace(/\D/g, "");
+  return digits.length >= 9 && digits.length <= 15;
+}
+
 function emailOk(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
@@ -124,6 +143,7 @@ async function grantPaid(store: MemoryStore, orderId: string, providerRef: strin
     const user = await store.findUserById(result.order.userId);
     if (user) {
       const titles = result.order.items.map((item) => item.title);
+      const links = await signInLinks(store, user, new URL(request.url).origin);
       const message = purchaseEmail({
         name: user.name,
         titles,
@@ -131,10 +151,18 @@ async function grantPaid(store: MemoryStore, orderId: string, providerRef: strin
         orderId: result.order.id,
         accessUntil: result.order.paidAt ? accessExpiry(result.order.paidAt) : "",
         chargeInAed: result.order.provider === "ziina" || result.order.chargeCurrency === "AED",
+        loginUrl: links.loginUrl,
+        passwordUrl: links.passwordUrl,
       });
       message.to = user.email;
+      const magicMail = magicLinkEmail({ name: user.name, url: links.loginUrl });
+      magicMail.to = user.email;
+      const passwordMail = setPasswordEmail({ name: user.name, url: links.passwordUrl });
+      passwordMail.to = user.email;
       try {
         await sendMail(message);
+        await sendMail(magicMail);
+        await sendMail(passwordMail);
         await scheduleOnboarding(store, user);
       } catch {
         /* access stays granted even if mail fails */
@@ -228,6 +256,26 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
       return json({ user: toPublicUser(user) }, 200, { "set-cookie": cookieHeader(signSession(user.id)) });
     }
 
+    if (parts[0] === "auth" && parts[1] === "magic" && method === "POST") {
+      if (rateLimit(request)) return json({ error: "יותר מדי ניסיונות. נסו שוב בעוד כמה דקות." }, 429);
+      const body = await readJson(request);
+      const email = String(body.email || "").trim().toLowerCase();
+      if (!emailOk(email)) return json({ error: "האימייל לא תקין" }, 400);
+      const store = await getStore();
+      const user = await store.findUserByEmail(email);
+      if (user) {
+        const links = await signInLinks(store, user, new URL(request.url).origin);
+        const message = magicLinkEmail({ name: user.name, url: links.loginUrl });
+        message.to = user.email;
+        try {
+          await sendMail(message);
+        } catch {
+          /* the response stays the same so the address is not confirmed */
+        }
+      }
+      return json({ ok: true });
+    }
+
     if (parts[0] === "auth" && parts[1] === "logout" && method === "POST") {
       return json({ ok: true }, 200, { "set-cookie": clearCookie() });
     }
@@ -267,10 +315,30 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
     }
 
     if (parts[0] === "checkout" && method === "POST" && parts.length === 1) {
-      const { store, user } = await currentUser(request);
-      if (!user) return json({ error: "צריך להתחבר לפני תשלום" }, 401);
+      const { store, user: sessionUser } = await currentUser(request);
       const body = await readJson(request);
       if (body.termsAccepted !== true) return json({ error: "צריך לאשר את תנאי הרכישה" }, 400);
+      let user = sessionUser;
+      if (!user) {
+        const name = String(body.name || "").trim();
+        const email = String(body.email || "").trim().toLowerCase();
+        const phone = String(body.phone || "").trim();
+        if (name.length < 2 || name.length > 80) return json({ error: "השם קצר מדי" }, 400);
+        if (!emailOk(email)) return json({ error: "האימייל לא תקין" }, 400);
+        if (!phoneOk(phone)) return json({ error: "הטלפון לא תקין" }, 400);
+        user = await store.findUserByEmail(email);
+        if (!user) {
+          user = await store.createUser({
+            name,
+            email,
+            phone,
+            passwordHash: await hashPassword(randomBytes(24).toString("base64url")),
+            role: "student",
+          });
+        } else {
+          await store.updateUserContact(user.id, { phone });
+        }
+      }
       const provider = paymentProvider();
       const acceptedAt = new Date().toISOString();
       await store.addConsent({
@@ -301,6 +369,15 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
           termsAcceptedAt: acceptedAt,
           marketingOptIn: body.marketingOptIn === true,
           metaConsent: body.metaConsent === true,
+          phone: String(body.phone || user.phone || ""),
+          utmSource: String(body.utmSource || "").slice(0, 120),
+          utmMedium: String(body.utmMedium || "").slice(0, 120),
+          utmCampaign: String(body.utmCampaign || "").slice(0, 120),
+          utmContent: String(body.utmContent || "").slice(0, 120),
+          utmTerm: String(body.utmTerm || "").slice(0, 120),
+          fbclid: String(body.fbclid || "").slice(0, 200),
+          fbp: String(body.fbp || "").slice(0, 200),
+          fbc: String(body.fbc || "").slice(0, 200),
         });
         const start = await startCheckout(created.order, request.url);
         await store.setPaymentDraft(created.order.id, {
@@ -443,19 +520,41 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
 
     if (parts[0] === "payments" && parts[1] === "ziina" && parts[2] === "confirm" && method === "POST") {
       const { store, user } = await currentUser(request);
-      if (!user) return json({ error: "צריך להתחבר" }, 401);
       const body = await readJson(request);
       const order = await store.findOrder(String(body.orderId || ""));
-      if (!order || (order.userId !== user.id && user.role !== "admin")) return json({ error: "ההזמנה לא נמצאה" }, 404);
-      if (order.status === "paid") return json({ ok: true, alreadyPaid: true, status: "paid" });
-      if (order.provider !== "ziina") return json({ skipped: true });
-      const intentId = order.providerRef || String(body.intentId || "");
-      if (!intentId) return json({ skipped: true });
-      const intent = await fetchZiinaIntent(intentId);
-      if (intent.operation_id && intent.operation_id !== order.id) return json({ error: "ההזמנה לא תואמת" }, 400);
-      if (intent.status !== "completed") return json({ ok: true, status: intent.status });
-      const result = await grantPaid(store, order.id, intent.id, request);
-      return json({ ok: true, alreadyPaid: result.alreadyPaid, status: "paid" });
+      if (!order) return json({ error: "ההזמנה לא נמצאה" }, 404);
+      if (user && user.id !== order.userId && user.role !== "admin") return json({ error: "ההזמנה לא נמצאה" }, 404);
+      let alreadyPaid = order.status === "paid";
+      if (!alreadyPaid && order.provider === "ziina") {
+        const intentId = order.providerRef || String(body.intentId || "");
+        if (intentId) {
+          const intent = await fetchZiinaIntent(intentId);
+          if (intent.operation_id && intent.operation_id !== order.id) return json({ error: "ההזמנה לא תואמת" }, 400);
+          if (intent.status === "completed") {
+            const result = await grantPaid(store, order.id, intent.id, request);
+            alreadyPaid = result.alreadyPaid;
+          } else if (intent.status === "failed" || intent.status === "canceled") {
+            await store.markOrderStatus(order.id, intent.status === "canceled" ? "canceled" : "failed", intent.id);
+          }
+        }
+      }
+      const fresh = await store.findOrder(order.id);
+      if (!fresh) return json({ error: "ההזמנה לא נמצאה" }, 404);
+      const payload = {
+        ok: true,
+        alreadyPaid,
+        status: fresh.status,
+        order: {
+          id: fresh.id,
+          status: fresh.status,
+          totalIls: fresh.totalIls,
+          items: fresh.items,
+          courseSlugs: fresh.courseSlugs,
+          eventId: fresh.eventId,
+        },
+      };
+      if (fresh.status !== "paid") return json(payload);
+      return json(payload, 200, { "set-cookie": cookieHeader(signSession(fresh.userId)) });
     }
 
     if (webhook && parts[1] === "test" && method === "POST") {

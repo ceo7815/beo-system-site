@@ -3,75 +3,103 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, hasMetaConsent, ils, trackBrowser, type ApiUser } from "@/components/academy/client";
+import { api, hasMetaConsent, ils, trackBrowser } from "@/components/academy/client";
+import { CourseCover } from "@/components/academy/cover";
+import { coverAlt } from "@/lib/academy/cover";
 import { aedChargeNote } from "@/lib/academy/money";
-import { ACCESS_LABEL } from "@/lib/academy/access";
 import { Skeleton } from "@/components/academy/parts";
 
 type Quote = {
   items: { title: string; unitIls: number }[];
-  subtotalIls: number;
-  discountIls: number;
   totalIls: number;
-  couponCode: string | null;
-  couponError: string | null;
-  maxInstallments: number;
 };
+
+type Offer = {
+  title: string;
+  coverUrl: string;
+  totalIls: number;
+  courseSlug: string;
+  bundleSlug: string;
+};
+
+const included = ["כל השיעורים, התרגילים והבחנים", "גישה ל 12 חודשים מיום הרכישה", "תעודת סיום אחרי הקורס והפרויקט"];
+
+function readAttribution() {
+  const params = new URLSearchParams(window.location.search);
+  const keys = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid"] as const;
+  const current = Object.fromEntries(keys.map((key) => [key, params.get(key) || ""]));
+  if (keys.some((key) => current[key])) sessionStorage.setItem("academy_attr", JSON.stringify(current));
+  const saved = sessionStorage.getItem("academy_attr");
+  const parsed = saved ? (JSON.parse(saved) as Record<string, string>) : current;
+  const cookie = (name: string) => {
+    const row = document.cookie.split("; ").find((item) => item.startsWith(`${name}=`));
+    return row ? decodeURIComponent(row.slice(name.length + 1)) : "";
+  };
+  const fbclid = parsed.fbclid || "";
+  return {
+    utmSource: parsed.utm_source || "",
+    utmMedium: parsed.utm_medium || "",
+    utmCampaign: parsed.utm_campaign || "",
+    utmContent: parsed.utm_content || "",
+    utmTerm: parsed.utm_term || "",
+    fbclid,
+    fbp: cookie("_fbp"),
+    fbc: cookie("_fbc") || (fbclid ? `fb.1.${Date.now()}.${fbclid}` : ""),
+  };
+}
 
 export function CheckoutScreen() {
   const router = useRouter();
-  const [user, setUser] = useState<ApiUser | null | undefined>(undefined);
-  const [quote, setQuote] = useState<Quote | null>(null);
-  const [coupon, setCoupon] = useState("");
+  const [offer, setOffer] = useState<Offer | null>(null);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
-  const [selection, setSelection] = useState({ courseSlug: "", bundleSlug: "" });
-  const [installments, setInstallments] = useState(1);
-  const [terms, setTerms] = useState(false);
-  const [marketing, setMarketing] = useState(false);
-  const [guarantee, setGuarantee] = useState("");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const next = { courseSlug: params.get("course") || "", bundleSlug: params.get("bundle") || "" };
-    api<{ user: ApiUser | null }>("/academy/api/auth/me")
-      .then((data) => setUser(data.user))
-      .catch(() => setUser(null));
-    api<{ quote: Quote }>("/academy/api/checkout/quote", next)
-      .then((data) => {
-        setSelection(next);
-        setQuote(data.quote);
-        setInstallments(data.quote.maxInstallments > 1 ? data.quote.maxInstallments : 1);
+    const courseSlug = params.get("course") || "";
+    const bundleSlug = params.get("bundle") || "";
+    Promise.all([
+      api<{ courses: { slug: string; title: string; coverUrl: string }[]; bundles: { slug: string; title: string; courseSlugs: string[] }[] }>(
+        "/academy/api/catalog",
+      ),
+      api<{ quote: Quote }>("/academy/api/checkout/quote", { courseSlug, bundleSlug }),
+    ])
+      .then(([catalog, quoted]) => {
+        const course = catalog.courses.find((item) => item.slug === courseSlug);
+        const bundle = catalog.bundles.find((item) => item.slug === bundleSlug);
+        const title = quoted.quote.items[0]?.title || course?.title || bundle?.title || "";
+        const coverUrl = course?.coverUrl || catalog.courses.find((item) => item.slug === bundle?.courseSlugs[0])?.coverUrl || "";
+        setOffer({ title, coverUrl, totalIls: quoted.quote.totalIls, courseSlug, bundleSlug });
       })
-    api<{ settings: { guaranteeText: string } }>("/academy/api/settings")
-      .then((data) => setGuarantee(data.settings.guaranteeText))
       .catch((caught) => setError(caught instanceof Error ? caught.message : "לא הצלחנו לחשב מחיר"));
   }, []);
 
-  async function applyCoupon(event: React.FormEvent) {
+  async function pay(event: React.FormEvent) {
     event.preventDefault();
-    setError("");
-    const data = await api<{ quote: Quote }>("/academy/api/checkout/quote", { ...selection, couponCode: coupon });
-    setQuote(data.quote);
-  }
-
-  async function pay() {
+    if (!offer) return;
     setPending(true);
     setError("");
     try {
       const result = await api<{ redirectUrl: string; eventId: string; totalIls: number; orderId: string }>(
         "/academy/api/checkout",
         {
-          ...selection,
-          couponCode: coupon || null,
-          installments,
-          termsAccepted: terms,
-          marketingOptIn: marketing,
+          courseSlug: offer.courseSlug || null,
+          bundleSlug: offer.bundleSlug || null,
+          name,
+          email,
+          phone,
+          termsAccepted: true,
+          marketingOptIn: false,
           metaConsent: hasMetaConsent(),
-          idempotencyKey: `web-${selection.courseSlug || selection.bundleSlug}-${coupon || "none"}-${installments}`,
+          installments: 1,
+          ...readAttribution(),
+          idempotencyKey: `ad-${offer.courseSlug || offer.bundleSlug}-${email.trim().toLowerCase()}`,
         },
       );
-      trackBrowser("InitiateCheckout", result.eventId, result.totalIls, [selection.courseSlug || selection.bundleSlug]);
+      trackBrowser("InitiateCheckout", result.eventId, result.totalIls, [offer.courseSlug || offer.bundleSlug]);
       const target = new URL(result.redirectUrl, window.location.origin);
       if (target.origin === window.location.origin) router.push(`${target.pathname}${target.search}`);
       else window.location.assign(result.redirectUrl);
@@ -81,114 +109,43 @@ export function CheckoutScreen() {
     }
   }
 
-  if (user === undefined || !quote) {
+  if (!offer && !error) {
     return (
-      <main className="space-y-3">
-        <Skeleton className="h-10 w-48" />
-        <Skeleton className="h-40 w-full" />
+      <main className="academy-checkout mx-auto max-w-md space-y-3">
+        <Skeleton className="h-36 w-full" />
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-24 w-full" />
       </main>
     );
   }
 
-  const next = `/academy/checkout?${selection.bundleSlug ? `bundle=${selection.bundleSlug}` : `course=${selection.courseSlug}`}`;
-
   return (
-    <main className="mx-auto max-w-xl">
-      <h1 className="text-4xl font-semibold">קופה</h1>
-      <p className="mt-3 text-muted">תשלום בשקלים. אחרי אישור, הקורסים נפתחים בחשבון.</p>
-      {!user ? (
-        <p className="academy-card mt-6 leading-7">
-          כדי לשלם צריך חשבון.{" "}
-          <Link className="text-brand-hot" href={`/academy/login?next=${encodeURIComponent(next)}`}>
-            כניסה
-          </Link>{" "}
-          או{" "}
-          <Link className="text-brand-hot" href={`/academy/signup?next=${encodeURIComponent(next)}`}>
-            הרשמה
-          </Link>
-          .
-        </p>
-      ) : (
-        <p className="mt-4 text-sm text-muted">מחוברים: {user.email}</p>
-      )}
-      <div className="academy-card mt-6 space-y-3">
-        {quote.items.map((item) => (
-          <p key={item.title} className="flex justify-between gap-4">
-            <span>{item.title}</span>
-            <span>{ils(item.unitIls)}</span>
-          </p>
+    <main className="academy-checkout mx-auto max-w-md">
+      {offer ? <CourseCover src={offer.coverUrl} alt={coverAlt(offer.title)} /> : null}
+      <h1 className="text-2xl font-semibold leading-tight">{offer?.title}</h1>
+      <ul className="mt-3 space-y-1 text-sm leading-6">
+        {included.map((item) => (
+          <li key={item}>{item}</li>
         ))}
-        <p className="flex justify-between gap-4 border-t border-line pt-3 text-muted">
-          <span>הנחה</span>
-          <span>{ils(quote.discountIls)}</span>
-        </p>
-        <p className="flex justify-between gap-4 text-xl font-semibold">
-          <span>לתשלום</span>
-          <span>{ils(quote.totalIls)}</span>
-        </p>
-        <p className="text-sm leading-6 text-muted">{aedChargeNote(quote.totalIls)}</p>
-        <p className="text-sm leading-6 text-muted">{ACCESS_LABEL}</p>
-        {quote.couponError ? <p className="text-brand-hot">{quote.couponError}</p> : null}
-        {quote.couponCode ? <p className="text-sm text-brand-hot">קופון {quote.couponCode} הוחל</p> : null}
-        <p className="text-brand-hot">{installmentLabel(quote.totalIls, installments)}</p>
-      </div>
-      {quote.maxInstallments > 1 ? (
-        <label className="mt-4 block">
-          <span className="text-sm text-muted">מספר תשלומים</span>
-          <select
-            className="mt-1 w-full rounded-2xl border border-line bg-bg px-4 py-3"
-            value={installments}
-            onChange={(event) => setInstallments(Number(event.target.value))}
-          >
-            {Array.from({ length: quote.maxInstallments }, (_, index) => index + 1).map((count) => (
-              <option key={count} value={count}>
-                {installmentLabel(quote.totalIls, count)}
-              </option>
-            ))}
-          </select>
-        </label>
+      </ul>
+      {offer ? (
+        <>
+          <p className="mt-3 text-3xl font-semibold">{ils(offer.totalIls)}</p>
+          <p className="text-sm leading-6 text-muted">{aedChargeNote(offer.totalIls)}</p>
+        </>
       ) : null}
-      {guarantee ? <p className="academy-card mt-4 leading-7">{guarantee}</p> : null}
-      <label className="mt-4 flex items-start gap-2">
-        <input type="checkbox" checked={terms} onChange={(event) => setTerms(event.target.checked)} />
-        <span>
-          קראנו ואנחנו מסכימים <Link className="text-brand-hot" href="/academy/legal/terms">לתנאי הרכישה</Link>
-          {" "}
-          ו<Link className="text-brand-hot" href="/academy/legal/refund">למדיניות הביטול וההחזר</Link>.
-        </span>
-      </label>
-      <label className="mt-3 flex items-start gap-2">
-        <input type="checkbox" checked={marketing} onChange={(event) => setMarketing(event.target.checked)} />
-        <span>אנחנו מסכימים לקבל הודעות שיווקיות. אפשר להסיר אותן בכל עת. הסימון הזה לא נדרש כדי לקנות.</span>
-      </label>
-      <form className="mt-4 flex flex-col gap-3 sm:flex-row" onSubmit={applyCoupon}>
-        <label className="flex-1">
-          <span className="sr-only">קופון</span>
-          <input
-            value={coupon}
-            onChange={(event) => setCoupon(event.target.value)}
-            placeholder="קוד קופון"
-            className="w-full rounded-2xl border border-line bg-transparent px-4 py-3"
-          />
-        </label>
-        <button className="academy-btn secondary" type="submit">
-          החלת קופון
+      <p className="mt-2 text-sm leading-6">החזר מלא בתוך 14 יום, בלי דמי ביטול.</p>
+      <form className="mt-4 space-y-2" onSubmit={pay}>
+        <input name="name" required minLength={2} autoComplete="name" placeholder="שם מלא" value={name} onChange={(event) => setName(event.target.value)} className="w-full rounded-2xl border border-line px-4 py-3" />
+        <input name="email" type="email" required autoComplete="email" placeholder="אימייל" value={email} onChange={(event) => setEmail(event.target.value)} className="w-full rounded-2xl border border-line px-4 py-3" dir="ltr" />
+        <input name="phone" type="tel" required autoComplete="tel" placeholder="טלפון" value={phone} onChange={(event) => setPhone(event.target.value)} className="w-full rounded-2xl border border-line px-4 py-3" dir="ltr" />
+        {error ? <p className="text-sm text-brand-hot">{error}</p> : null}
+        <button className="academy-btn mt-1 w-full text-lg" type="submit" disabled={pending || !offer}>
+          {pending ? "פותחים תשלום" : "לתשלום"}
         </button>
       </form>
-      {error ? <p className="mt-4 text-brand-hot">{error}</p> : null}
-      <button className="academy-btn mt-6 w-full" type="button" disabled={!user || !terms || pending || quote.items.length === 0} onClick={pay}>
-        {pending ? "פותחים תשלום" : "המשך לתשלום"}
-      </button>
     </main>
   );
-}
-
-function installmentLabel(total: number, count: number) {
-  if (count <= 1) return `תשלום אחד של ${ils(total)}`;
-  const per = Math.floor(total / count);
-  const first = total - per * (count - 1);
-  if (first === per) return `${count} תשלומים של ${ils(per)}`;
-  return `${count} תשלומים: הראשון ${ils(first)}, ואחר כך ${ils(per)}`;
 }
 
 export function TestPayScreen() {
@@ -219,7 +176,7 @@ export function TestPayScreen() {
     setPending(true);
     try {
       await api("/academy/api/webhooks/test", { orderId, sig });
-      router.push(`/academy/checkout/return?order=${encodeURIComponent(orderId)}`);
+      router.push(`/academy/thank-you?order=${encodeURIComponent(orderId)}`);
     } catch (caught) {
       setMessage(caught instanceof Error ? caught.message : "האישור נכשל");
       setPending(false);

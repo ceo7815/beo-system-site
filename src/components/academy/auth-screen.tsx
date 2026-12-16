@@ -11,6 +11,7 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [magicNote, setMagicNote] = useState("");
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -58,6 +59,30 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
           {pending ? "רגע" : mode === "login" ? "כניסה" : "יצירת חשבון"}
         </button>
       </form>
+      {mode === "login" ? (
+        <form
+          className="mt-6 space-y-3"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            setMagicNote("");
+            setError("");
+            try {
+              await api("/academy/api/auth/magic", { email: String(form.get("magicEmail") || "") });
+              setMagicNote("אם יש חשבון באימייל הזה, נשלח קישור כניסה.");
+            } catch (caught) {
+              setError(caught instanceof Error ? caught.message : "לא הצלחנו לשלוח קישור");
+            }
+          }}
+        >
+          <p className="text-sm text-muted">או שנשלח קישור כניסה לאימייל.</p>
+          <input name="magicEmail" type="email" required placeholder="אימייל" className="w-full rounded-2xl border border-line px-4 py-3" dir="ltr" />
+          <button className="academy-btn secondary w-full" type="submit">
+            שלחו לי קישור כניסה
+          </button>
+          {magicNote ? <p className="text-sm">{magicNote}</p> : null}
+        </form>
+      ) : null}
       {mode === "signup" ? <PrivacyNotice kind="signup" /> : null}
       <p className="mt-6 text-muted">
         {mode === "login" ? (
