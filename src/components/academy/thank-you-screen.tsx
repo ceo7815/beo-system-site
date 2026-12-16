@@ -42,7 +42,7 @@ export function ThankYouScreen({ locale = "he" }: { locale?: "he" | "ar" }) {
       order: { id: string; status: string; totalIls: number; totalAed?: number | null; currency?: "ILS" | "AED"; items: { title: string }[]; courseSlugs: string[] };
     }>("/academy/api/payments/ziina/confirm", { orderId, intentId })
       .then((data) => {
-        const currency = data.order.currency === "AED" ? "AED" : "ILS";
+        const currency: "ILS" | "AED" = data.order.currency === "AED" ? "AED" : "ILS";
         const paid = {
           id: data.order.id,
           status: data.order.status,
