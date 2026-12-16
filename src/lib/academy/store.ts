@@ -740,16 +740,22 @@ export function dataFilePath(): string {
   return `${dir}/db.json`;
 }
 
+export const SUPABASE_ENV_ERROR =
+  "Academy production requires ACADEMY_SUPABASE_URL and ACADEMY_SUPABASE_SERVICE_ROLE_KEY. The JSON store is only for development. Apply supabase/academy/migrations to a separate Supabase project and expose the academy schema in the API settings.";
+
+export function productionAcademy(): boolean {
+  return process.env.NODE_ENV === "production" && process.env.ACADEMY_SERVER === "1";
+}
+
 /**
- * Selects the local adapter.
- * ACADEMY_DATABASE_URL is intentionally not opened here. The separate academy
- * database is described by supabase/academy migrations and must not be created
- * or contacted until the owner points a dedicated project at it.
+ * Production (NODE_ENV=production and ACADEMY_SERVER=1) uses Supabase only.
+ * A missing URL or service role key stops startup. The JSON file store stays available in development.
  */
 export function assertDatabaseNotUsed() {
+  if (productionAcademy()) return;
   if (process.env.ACADEMY_DB_DRIVER === "postgres") {
     throw new Error(
-      "Postgres driver is not connected in this build. Keep ACADEMY_DB_DRIVER unset to use the file store. Do not point the academy at the site database.",
+      "ACADEMY_DB_DRIVER=postgres is not a connection. In production set ACADEMY_SUPABASE_URL and ACADEMY_SUPABASE_SERVICE_ROLE_KEY.",
     );
   }
 }
@@ -781,6 +787,19 @@ export async function ensureSeed(store: MemoryStore, options?: { adminPasswordHa
 
 export async function getStore(): Promise<MemoryStore> {
   assertDatabaseNotUsed();
+  if (productionAcademy()) {
+    const url = (process.env.ACADEMY_SUPABASE_URL || "").trim();
+    const key = (process.env.ACADEMY_SUPABASE_SERVICE_ROLE_KEY || "").trim();
+    if (!url || !key) throw new Error(SUPABASE_ENV_ERROR);
+    if (!singleton) {
+      const { SupabaseStore } = await import("./supabase-store");
+      const store = new SupabaseStore(url, key);
+      await store.ping();
+      await ensureSeed(store);
+      singleton = store;
+    }
+    return singleton;
+  }
   if (process.env.ACADEMY_STORE === "memory") {
     if (!singleton) {
       singleton = new MemoryStore();
