@@ -5,12 +5,20 @@ import { useEffect, useState } from "react";
 import { api, ils, trackBrowser } from "@/components/academy/client";
 import { Skeleton } from "@/components/academy/parts";
 
+type Upsell = {
+  slug: string;
+  title: string;
+  priceIls: number;
+  discountIls: number | null;
+};
+
 type Paid = {
   status: string;
   totalIls: number;
   title: string;
   courseSlug: string;
   eventId: string;
+  upsell: Upsell | null;
 };
 
 export function ThankYouScreen() {
@@ -27,6 +35,7 @@ export function ThankYouScreen() {
     }
     api<{
       status: string;
+      upsell: Upsell | null;
       order: { status: string; totalIls: number; items: { title: string }[]; courseSlugs: string[]; eventId: string };
     }>("/academy/api/payments/ziina/confirm", { orderId, intentId })
       .then((data) => {
@@ -36,6 +45,7 @@ export function ThankYouScreen() {
           title: data.order.items[0]?.title || "",
           courseSlug: data.order.courseSlugs[0] || "",
           eventId: data.order.eventId,
+          upsell: data.upsell,
         };
         setOrder(paid);
         if (paid.status === "paid") {
@@ -74,6 +84,21 @@ export function ThankYouScreen() {
       <p className="mt-2 text-muted">
         {order.courseSlug === "payment-test" ? `${ils(order.totalIls)}. לא נפתח קורס.` : `${ils(order.totalIls)}. הגישה פתוחה ל 12 חודשים.`}
       </p>
+      {order.courseSlug === "payment-test" || !order.upsell ? null : (
+        <section className="academy-card mt-6">
+          <h2 className="text-xl font-semibold">הצעד הבא: {order.upsell.title}</h2>
+          <p className="mt-2 text-2xl font-semibold">
+            {order.upsell.discountIls ? ils(Math.max(1, order.upsell.priceIls - order.upsell.discountIls)) : ils(order.upsell.priceIls)}
+          </p>
+          {order.upsell.discountIls ? <p className="mt-1 text-sm text-muted">הנחת רוכשים: {ils(order.upsell.discountIls)} פחות</p> : null}
+          <Link
+            className="academy-btn mt-4 w-full"
+            href={`/academy/checkout?course=${order.upsell.slug}${order.upsell.discountIls ? "&upsell=1" : ""}`}
+          >
+            להוסיף את הקורס
+          </Link>
+        </section>
+      )}
       {order.courseSlug === "payment-test" ? null : (
         <Link className="academy-btn mt-6 w-full" href={order.courseSlug ? `/academy/learn/${order.courseSlug}` : "/academy/account"}>
           מתחילים ללמוד

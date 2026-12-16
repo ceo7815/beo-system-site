@@ -138,7 +138,7 @@ export function AccountScreen() {
       <section className="mt-10">
         <h2 className="text-2xl font-semibold">ביטול רכישה</h2>
         <p className="mt-3 leading-7 text-muted">
-          החזר מלא בתוך 14 יום מיום הרכישה, בלי דמי ביטול ובלי תלות בהתקדמות. ההחזר יועבר בתוך 14 יום מהבקשה. אפשר גם לכתוב אל ceo@beosystem.co.il.
+          החזר מלא בתוך 14 יום מיום הרכישה, בלי דמי ביטול ובלי תלות בהתקדמות. ההחזר יועבר בתוך 14 יום מהבקשה. אפשר גם לכתוב אל ceo@beosystem.com.
         </p>
         {purchases.length === 0 ? <p className="mt-4 text-muted">אין רכישה לביטול.</p> : null}
         <div className="mt-4 grid gap-4">

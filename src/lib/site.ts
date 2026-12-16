@@ -2,7 +2,7 @@ export const site = {
   nameHe: "ביו סיסטם",
   nameEn: "Beo System",
   url: "https://beosystem.com",
-  email: "ceo@beosystem.co.il",
+  email: "ceo@beosystem.com",
   phone: "+33 6 32 51 90 53",
   phonePrefix: "+33",
   phoneLocal: "6 32 51 90 53",

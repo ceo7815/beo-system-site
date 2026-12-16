@@ -35,7 +35,7 @@ test("cloudflare is the default mail provider and resend is the fallback", async
     assert.equal(sent.sent && sent.provider, "cloudflare");
     assert.match(calls[0].url, /\/accounts\/acct\/email\/sending\/send$/);
     assert.deepEqual(calls[0].body.from, { address: "academy@beosystem.com", name: "Beo Academy" });
-    assert.equal(calls[0].body.reply_to, "ceo@beosystem.co.il");
+    assert.equal(calls[0].body.reply_to, "ceo@beosystem.com");
     assert.match(String(calls[0].body.html), /lang="he"/);
     assert.match(String(calls[0].body.html), /dir="rtl"/);
     assert.match(String(calls[0].body.text), /שלום/);

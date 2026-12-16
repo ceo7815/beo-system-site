@@ -11,7 +11,7 @@ export type MailResult = { sent: true; id: string; provider: "cloudflare" | "res
 
 const FROM_NAME = "Beo Academy";
 const FROM_ADDRESS = "academy@beosystem.com";
-const REPLY_TO = "ceo@beosystem.co.il";
+const REPLY_TO = "ceo@beosystem.com";
 
 export function emailProvider(): "cloudflare" | "resend" {
   return (process.env.ACADEMY_EMAIL_PROVIDER || "cloudflare").toLowerCase() === "resend" ? "resend" : "cloudflare";
@@ -112,7 +112,7 @@ async function sendResend(message: MailMessage, html: string, text: string): Pro
 }
 
 const SELLER = "Beo Systems L.L.C";
-const CONTACT = "ceo@beosystem.co.il";
+const CONTACT = "ceo@beosystem.com";
 
 export function purchaseEmail(input: {
   name: string;

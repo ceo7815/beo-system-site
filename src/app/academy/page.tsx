@@ -5,6 +5,7 @@ import { LivePrice } from "@/components/academy/client";
 import { BundleCover, CourseCover } from "@/components/academy/cover";
 import { coverAlt } from "@/lib/academy/cover";
 import { courses, toPublicCourse } from "@/lib/academy/content";
+import { salesPromise } from "@/lib/academy/sales-copy";
 import { defaultBundles } from "@/lib/academy/defaults";
 import { pageMetadata, breadcrumbJsonLd } from "@/lib/seo";
 import { formatIls } from "@/lib/academy/money";
@@ -16,15 +17,14 @@ const description =
 export const metadata: Metadata = pageMetadata({ title, description, path: "/academy" });
 
 const steps = [
-  { n: "01", title: "קורס כתוב", body: "כל שיעור הוא טקסט מלא, עם דוגמה, הנחיות להעתקה ותרגיל. הסרטון יתווסף כשיופק." },
+  { n: "01", title: "שיעור עם סרטון", body: "כל שיעור כולל סרטון, כתוביות בעברית, טקסט, דוגמה ותרגיל." },
   { n: "02", title: "תרגול ובוחן", body: "בסוף כל מודול יש בוחן שנבדק מיד. התשובות הנכונות נשמרות בחשבון." },
   { n: "03", title: "רכישה באתר", body: "משלמים בשקלים. אחרי אישור התשלום הקורס נפתח בחשבון, בלי הודעה ידנית." },
   { n: "04", title: "המשך מהשיעור האחרון", body: "ההתקדמות נשמרת. חוזרים לשיעור שבו עצרתם." },
 ];
 
 const faq = [
-  { q: "האם השיעורים כוללים סרטון?", a: "כרגע כל שיעור כתוב במלואו. הנגן מופיע בכל שיעור ואומר במפורש אם הסרטון עדיין לא הופק. כשיהיה קובץ אמיתי הוא יוצג שם, עם כתוביות בעברית." },
-  { q: "אפשר לקרוא לפני שמשלמים?", a: "כן. בכל קורס פתוחים שני שיעורים ראשונים, כולל ההנחיות והתרגיל שלהם." },
+  { q: "אפשר לראות שיעור לפני שמשלמים?", a: "כן. בכל קורס פתוחים שני שיעורים ראשונים, כולל הסרטון, ההנחיות והתרגיל." },
   { q: "איך נפתחת הגישה?", a: "נרשמים, משלמים באתר, והקורס נוסף לחשבון אחרי שהתשלום מאושר. מי שלא רכש לא מקבל את גוף השיעור." },
   { q: "יש קופון או חבילה?", a: "יש חבילות של כמה קורסים, ואפשר להזין קופון בקופה. הקופון נבדק בשרת, כולל תוקף ומכסת שימוש." },
 ];
@@ -60,7 +60,7 @@ export default function AcademyHomePage() {
               <h3 className="mt-3 text-2xl font-semibold leading-snug">
                 <Link href={`/academy/courses/${course.slug}`}>{course.title}</Link>
               </h3>
-              <p className="mt-3 flex-1 text-muted leading-7">{course.subtitle}</p>
+              <p className="mt-3 flex-1 text-muted leading-7">{salesPromise(course.slug)}</p>
               <p className="mt-3 text-sm text-muted">
                 {course.moduleCount} מודולים · {course.lessonCount} שיעורים
               </p>

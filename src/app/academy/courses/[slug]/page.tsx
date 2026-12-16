@@ -3,22 +3,17 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Blocks } from "@/components/academy/parts";
-import { ChargeNote, LivePrice, TrackView } from "@/components/academy/client";
+import { LivePrice, TrackView } from "@/components/academy/client";
 import { CourseCover } from "@/components/academy/cover";
 import { coverAlt } from "@/lib/academy/cover";
 import { InstructorCard } from "@/components/academy/instructor-card";
 import { PreviewLeadForm, StickyBuy } from "@/components/academy/sales-widgets";
+import { CourseTrailer, Testimonials } from "@/components/academy/trailer";
 import { courses, getCourse, toPublicCourse } from "@/lib/academy/content";
-import { defaultSettings } from "@/lib/academy/defaults";
+import { BEO_LINE, GUARANTEE_LINE, marketLine, NOT_FOR_LINE, salesBenefits, salesPromise } from "@/lib/academy/sales-copy";
 import { lessonMedia } from "@/lib/academy/video";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
 import { absUrl, site } from "@/lib/site";
-
-const notFor: string[] = [
-  "מי שמחפש תעודה של חברה אחרת. התעודה כאן היא של האקדמיה, אחרי השלמת השיעורים והפרויקט.",
-  "מי שרוצה שנפעיל עבורו את העסק. הקורס מלמד אתכם לעשות את העבודה.",
-  "מי שמחפש הבטחה לתוצאה עסקית. אין כאן מספרים ולא התחייבות ללקוחות חדשים.",
-];
 
 export const dynamicParams = false;
 
@@ -42,10 +37,13 @@ export default async function CourseSalesPage({ params }: { params: Promise<{ sl
   const course = getCourse(slug);
   if (!course) notFound();
   const pub = toPublicCourse(course);
-  const previews = course.modules.flatMap((module) => module.lessons).filter((lesson) => lesson.preview);
-  const first = previews[0];
+  const lessons = course.modules.flatMap((module) => module.lessons);
+  const previews = lessons.filter((lesson) => lesson.preview);
+  const first = lessons[0];
   const buy = `/academy/checkout?course=${course.slug}`;
-  const previewMedia = first ? lessonMedia(course.slug, first.slug) : null;
+  const trailer = first ? lessonMedia(course.slug, first.slug) : null;
+  const previewMedia = previews[0] ? lessonMedia(course.slug, previews[0].slug) : null;
+  const minutes = lessons.reduce((sum, lesson) => sum + lesson.minutes, 0);
 
   return (
     <main className="academy-sales">
@@ -69,12 +67,16 @@ export default async function CourseSalesPage({ params }: { params: Promise<{ sl
         }}
       />
       <section>
-        <CourseCover src={pub.coverUrl} alt={coverAlt(course.title)} />
-        <p className="academy-kicker">{pub.level}</p>
+        <p className="academy-guarantee">{GUARANTEE_LINE}</p>
+        {trailer ? <CourseTrailer videoUrl={trailer.videoUrl} poster={pub.coverUrl} title={course.title} /> : <CourseCover src={pub.coverUrl} alt={coverAlt(course.title)} />}
+        <p className="mt-4 max-w-2xl leading-7">{BEO_LINE}</p>
+        <p className="academy-kicker mt-6">{pub.level}</p>
         <h1 className="mt-3 text-4xl font-semibold leading-tight md:text-5xl">{course.title}</h1>
-        <p className="mt-4 max-w-2xl text-lg leading-8">{course.subtitle}</p>
+        <p className="mt-4 max-w-2xl text-lg leading-8">{salesPromise(course.slug)}</p>
+        <p className="mt-2 text-sm text-muted">{pub.lessonCount} שיעורים · {minutes} דקות</p>
         <LivePrice slug={course.slug} priceIls={pub.priceIls} compareAtIls={pub.compareAtIls} size="lg" />
-        <ChargeNote slug={course.slug} priceIls={pub.priceIls} />
+        <p className="mt-2 text-lg font-semibold">{marketLine(pub.priceIls)}</p>
+        <p className="academy-guarantee mt-4">{GUARANTEE_LINE}</p>
         <p className="mt-2 text-sm text-muted">תשלום אחד בדף של Ziina. Apple Pay מופיע שם.</p>
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
           <Link className="academy-btn" href={buy}>לרכישה</Link>
@@ -89,13 +91,13 @@ export default async function CourseSalesPage({ params }: { params: Promise<{ sl
         </article>
         <article className="academy-card">
           <h2 className="text-xl font-semibold">למי זה לא מתאים</h2>
-          <ul className="mt-3 space-y-2 leading-7">{notFor.map((item) => <li key={item}>{item}</li>)}</ul>
+          <p className="mt-3 leading-7">{NOT_FOR_LINE}</p>
         </article>
       </section>
 
       <section className="mt-12">
         <h2 className="text-3xl font-semibold">מה תדעו לעשות בסוף</h2>
-        <ul className="mt-4 space-y-2 leading-8">{course.outcomes.map((item) => <li key={item}>{item}</li>)}</ul>
+        <ul className="mt-4 space-y-2 leading-8">{salesBenefits(course.slug).map((item) => <li key={item}>{item}</li>)}</ul>
       </section>
 
       <section className="mt-12">
@@ -122,19 +124,17 @@ export default async function CourseSalesPage({ params }: { params: Promise<{ sl
 
       <section id="preview" className="mt-12 scroll-mt-8">
         <h2 className="text-3xl font-semibold">השיעור הראשון פתוח</h2>
-        <p className="mt-3 max-w-2xl leading-7 text-muted">אפשר לקרוא אותו כאן בלי חשבון. השארת אימייל היא רשות, כדי שנזכור שביקשתם את השיעור.</p>
+        <p className="mt-3 max-w-2xl leading-7 text-muted">אפשר לראות אותו כאן בלי חשבון. השארת אימייל היא רשות, כדי שנזכור שביקשתם את השיעור.</p>
         <PreviewLeadForm courseSlug={course.slug} />
         {first ? (
           <article className="academy-card mt-6">
             <h3 className="text-2xl font-semibold">{first.title}</h3>
             <div className="academy-video mt-4">
               {previewMedia ? (
-                <video className="h-full w-full" controls preload="metadata" crossOrigin="anonymous" src={previewMedia.videoUrl}>
+                <video className="h-full w-full" controls preload="none" poster={pub.coverUrl} crossOrigin="anonymous" src={previewMedia.videoUrl}>
                   <track kind="subtitles" srcLang="he" label="עברית" src={previewMedia.captionsUrl} default />
                 </video>
-              ) : (
-                <p className="max-w-md leading-7">הסרטון לשיעור הזה עדיין לא זמין. השיעור הכתוב הוא החומר.</p>
-              )}
+              ) : null}
             </div>
             <div className="mt-6">
               <Blocks blocks={first.blocks} />
@@ -144,10 +144,11 @@ export default async function CourseSalesPage({ params }: { params: Promise<{ sl
       </section>
 
       <InstructorCard />
+      <Testimonials items={[]} />
 
       <section className="academy-card mt-12">
-        <h2 className="text-2xl font-semibold">14 יום</h2>
-        <p className="mt-3 leading-8">{defaultSettings.guaranteeText}</p>
+        <h2 className="text-2xl font-semibold">{GUARANTEE_LINE}</h2>
+        <p className="mt-3 leading-8">החזר מלא בתוך 14 יום מיום הרכישה, בלי דמי ביטול ובלי תלות בהתקדמות.</p>
         <p className="mt-3">
           <Link className="text-brand-hot" href="/academy/legal/refund">מדיניות הביטול וההחזר</Link>
         </p>
@@ -157,8 +158,7 @@ export default async function CourseSalesPage({ params }: { params: Promise<{ sl
         <h2 className="text-3xl font-semibold">שאלות</h2>
         <div className="mt-4 space-y-3">
           {[
-            ["האם יש סרטונים?", "רק אחרי שהם מופקים. עד אז כל שיעור כתוב, והנגן אומר שהסרטון עדיין לא זמין."],
-            ["איך משלמים?", "המחיר בשקלים. החיוב בדירהם, בתשלום אחד, בדף של Ziina. Apple Pay מופיע בדף הזה."],
+            ["איך משלמים?", "המחיר בשקלים, בתשלום אחד בדף מאובטח של Ziina. Apple Pay מופיע שם."],
             ["לכמה זמן הגישה?", "ל 12 חודשים מיום הרכישה."],
             ["מה קורה אחרי 14 יום?", "אחרי 14 יום מיום הרכישה אין החזר, למעט תקלה או זכות לפי דין. הפרטים בעמוד ההחזר."],
           ].map(([q, a]) => (

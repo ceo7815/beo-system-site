@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { readSession, signSession, verifyPassword, hashPassword, dummyPasswordHash } from "./crypto";
+import { verifyPassword, hashPassword, dummyPasswordHash } from "./crypto";
 import { courses, getCourse, toPublicCourse } from "./content";
 import { findLesson, presentLesson, progressSummary, canReadLesson, accessExpiry, entitlementActive, entitlementExpiry, REFUND_WINDOW_MS } from "./access";
 import { gradeQuiz, publicQuestions } from "./grade";
@@ -10,6 +10,7 @@ import { canIssueCertificate, runOnboarding, scheduleOnboarding, verifyUnsubscri
 import { issueInvoice } from "./invoice";
 import { defaultMaxInstallments, formatInstallmentPlan, planInstallments } from "./installments";
 import { sendMetaEvent } from "./meta";
+import { applyUpsellDiscount, upsellFor } from "./sales-copy";
 import { isPaymentTest } from "./test-product";
 import {
   fetchZiinaIntent,
@@ -22,7 +23,7 @@ import {
   verifyTestSignature,
   ZIINA_MIN_FILS,
 } from "./payments";
-import { getStore, toPublicUser, type MemoryStore } from "./store";
+import { getStore, productionAcademy, toPublicUser, type MemoryStore } from "./store";
 import type { Coupon, QuizQuestion } from "./types";
 
 const WINDOW_MS = 15 * 60 * 1000;
@@ -71,21 +72,28 @@ function readCookie(request: Request, name: string): string | null {
 
 async function currentUser(request: Request) {
   const store = await getStore();
-  const id = readSession(readCookie(request, "academy_session"));
+  const id = await store.userIdForSession(readCookie(request, "academy_session"));
   if (!id) return { store, user: null };
   const user = await store.findUserById(id);
   return { store, user };
 }
 
+const PRODUCTION_ORIGINS = new Set(["https://beosystem.com", "https://www.beosystem.com"]);
+
 function sameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return true;
+  if (PRODUCTION_ORIGINS.has(origin)) return true;
   const host = request.headers.get("host");
   try {
     return new URL(origin).host === host;
   } catch {
     return false;
   }
+}
+
+async function sessionCookie(store: MemoryStore, userId: string): Promise<string> {
+  return cookieHeader(await store.issueSession(userId));
 }
 
 async function readJson(request: Request): Promise<Record<string, unknown>> {
@@ -227,6 +235,12 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
   const method = request.method.toUpperCase();
   const webhook = parts[0] === "webhooks";
 
+  if (parts[0] === "health" && (method === "GET" || method === "HEAD")) {
+    if (productionAcademy()) await getStore();
+    if (method === "HEAD") return new Response(null, { status: 200, headers: { "cache-control": "no-store" } });
+    return json({ ok: true });
+  }
+
   if (!webhook && method !== "GET" && method !== "HEAD" && !sameOrigin(request)) {
     return json({ error: "הבקשה נחסמה" }, 403);
   }
@@ -249,7 +263,7 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
           passwordHash: await hashPassword(password),
           role: "student",
         });
-        return json({ user: toPublicUser(user) }, 201, { "set-cookie": cookieHeader(signSession(user.id)) });
+        return json({ user: toPublicUser(user) }, 201, { "set-cookie": await sessionCookie(store, user.id) });
       } catch (error) {
         if (error instanceof Error && error.message === "email-taken") return json({ error: "האימייל כבר רשום" }, 409);
         throw error;
@@ -266,7 +280,7 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
       const hash = user?.passwordHash || (await dummyPasswordHash());
       const match = await verifyPassword(password, hash);
       if (!user || !match) return json({ error: "אימייל או סיסמה לא נכונים" }, 401);
-      return json({ user: toPublicUser(user) }, 200, { "set-cookie": cookieHeader(signSession(user.id)) });
+      return json({ user: toPublicUser(user) }, 200, { "set-cookie": await sessionCookie(store, user.id) });
     }
 
     if (parts[0] === "auth" && parts[1] === "magic" && method === "POST") {
@@ -290,6 +304,8 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
     }
 
     if (parts[0] === "auth" && parts[1] === "logout" && method === "POST") {
+      const store = await getStore();
+      await store.revokeSession(readCookie(request, "academy_session"));
       return json({ ok: true }, 200, { "set-cookie": clearCookie() });
     }
 
@@ -318,11 +334,14 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
       const body = await readJson(request);
       const store = await getStore();
       const courseSlug = stringOrNull(body.courseSlug);
-      const quote = await buildQuote(store, {
-        courseSlug,
-        bundleSlug: stringOrNull(body.bundleSlug),
-        couponCode: stringOrNull(body.couponCode),
-      });
+      const quote = applyUpsellDiscount(
+        await buildQuote(store, {
+          courseSlug,
+          bundleSlug: stringOrNull(body.bundleSlug),
+          couponCode: stringOrNull(body.couponCode),
+        }),
+        body.upsell === true,
+      );
       const provider = paymentProvider();
       if (provider === "ziina") quote.maxInstallments = 1;
       return json({ quote, charge: isPaymentTest(courseSlug) ? paymentTestCharge() : null });
@@ -392,6 +411,7 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
           fbclid: String(body.fbclid || "").slice(0, 200),
           fbp: String(body.fbp || "").slice(0, 200),
           fbc: String(body.fbc || "").slice(0, 200),
+          upsell: body.upsell === true,
         });
         const start = await startCheckout(created.order, request.url);
         await store.setPaymentDraft(created.order.id, {
@@ -566,9 +586,10 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
           courseSlugs: fresh.courseSlugs,
           eventId: fresh.eventId,
         },
+        upsell: fresh.courseSlugs.length === 1 ? upsellFor(fresh.courseSlugs[0]) : null,
       };
       if (fresh.status !== "paid") return json(payload);
-      return json(payload, 200, { "set-cookie": cookieHeader(signSession(fresh.userId)) });
+      return json(payload, 200, { "set-cookie": await sessionCookie(store, fresh.userId) });
     }
 
     if (webhook && parts[1] === "test" && method === "POST") {
@@ -577,30 +598,50 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
       const sig = String(body.sig || "");
       if (!verifyTestSignature(orderId, sig)) return json({ error: "חתימה לא תקינה" }, 401);
       const store = await getStore();
-      const result = await grantPaid(store, orderId, `test_${orderId}`, request);
-      return json({ ok: true, alreadyPaid: result.alreadyPaid, status: result.order.status });
+      if (!(await store.claimWebhook("test", orderId))) return json({ ok: true, alreadyPaid: true, duplicate: true });
+      try {
+        const result = await grantPaid(store, orderId, `test_${orderId}`, request);
+        return json({ ok: true, alreadyPaid: result.alreadyPaid, status: result.order.status });
+      } catch (error) {
+        await store.releaseWebhook("test", orderId);
+        throw error;
+      }
     }
 
     if (webhook && parts[1] === "cardcom" && method === "POST") {
       const parsed = await parseCardcomWebhook(request);
       const store = await getStore();
-      if (parsed.status !== "paid") {
-        await store.markOrderStatus(parsed.orderId, "failed", parsed.providerRef);
-        return json({ ok: true, status: "failed" });
+      const eventKey = `${parsed.orderId}:${parsed.status}:${parsed.providerRef}`;
+      if (!(await store.claimWebhook("cardcom", eventKey))) return json({ ok: true, alreadyPaid: parsed.status === "paid", duplicate: true });
+      try {
+        if (parsed.status !== "paid") {
+          await store.markOrderStatus(parsed.orderId, "failed", parsed.providerRef);
+          return json({ ok: true, status: "failed" });
+        }
+        const result = await grantPaid(store, parsed.orderId, parsed.providerRef, request);
+        return json({ ok: true, alreadyPaid: result.alreadyPaid });
+      } catch (error) {
+        await store.releaseWebhook("cardcom", eventKey);
+        throw error;
       }
-      const result = await grantPaid(store, parsed.orderId, parsed.providerRef, request);
-      return json({ ok: true, alreadyPaid: result.alreadyPaid });
     }
 
     if (webhook && parts[1] === "stripe" && method === "POST") {
       const parsed = await parseStripeWebhook(request);
       const store = await getStore();
-      if (parsed.status !== "paid") {
-        await store.markOrderStatus(parsed.orderId, "failed", parsed.providerRef);
-        return json({ ok: true, status: "failed" });
+      const eventKey = `${parsed.orderId}:${parsed.status}:${parsed.providerRef}`;
+      if (!(await store.claimWebhook("stripe", eventKey))) return json({ ok: true, alreadyPaid: parsed.status === "paid", duplicate: true });
+      try {
+        if (parsed.status !== "paid") {
+          await store.markOrderStatus(parsed.orderId, "failed", parsed.providerRef);
+          return json({ ok: true, status: "failed" });
+        }
+        const result = await grantPaid(store, parsed.orderId, parsed.providerRef, request);
+        return json({ ok: true, alreadyPaid: result.alreadyPaid });
+      } catch (error) {
+        await store.releaseWebhook("stripe", eventKey);
+        throw error;
       }
-      const result = await grantPaid(store, parsed.orderId, parsed.providerRef, request);
-      return json({ ok: true, alreadyPaid: result.alreadyPaid });
     }
 
     if (webhook && parts[1] === "ziina" && method === "POST") {
@@ -610,14 +651,24 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
       const byOperation = parsed.operationId ? await store.findOrder(parsed.operationId) : null;
       const order = byOperation || (parsed.intentId ? await store.findOrderByProviderRef(parsed.intentId) : null);
       if (!order) return json({ error: "ההזמנה לא נמצאה" }, 404);
-      if (parsed.status !== "completed") {
-        if (parsed.status === "failed" || parsed.status === "canceled") {
-          await store.markOrderStatus(order.id, parsed.status === "canceled" ? "canceled" : "failed", parsed.intentId);
-        }
+      if (parsed.status !== "completed" && parsed.status !== "failed" && parsed.status !== "canceled") {
         return json({ ok: true, status: parsed.status });
       }
-      const result = await grantPaid(store, order.id, parsed.intentId, request);
-      return json({ ok: true, alreadyPaid: result.alreadyPaid });
+      const eventKey = `${parsed.intentId || parsed.operationId}:${parsed.status}`;
+      if (!(await store.claimWebhook("ziina", eventKey))) {
+        return json({ ok: true, alreadyPaid: parsed.status === "completed", duplicate: true });
+      }
+      try {
+        if (parsed.status !== "completed") {
+          await store.markOrderStatus(order.id, parsed.status === "canceled" ? "canceled" : "failed", parsed.intentId);
+          return json({ ok: true, status: parsed.status });
+        }
+        const result = await grantPaid(store, order.id, parsed.intentId, request);
+        return json({ ok: true, alreadyPaid: result.alreadyPaid });
+      } catch (error) {
+        await store.releaseWebhook("ziina", eventKey);
+        throw error;
+      }
     }
 
     if (parts[0] === "meta" && method === "POST") {

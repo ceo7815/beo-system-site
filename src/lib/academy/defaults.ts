@@ -48,11 +48,11 @@ export const defaultCoupons: Omit<Coupon, "id" | "uses">[] = [
 ];
 
 export const ACADEMY_SELLER = "Beo Systems L.L.C";
-export const ACADEMY_CONTACT_EMAIL = "ceo@beosystem.co.il";
+export const ACADEMY_CONTACT_EMAIL = "ceo@beosystem.com";
 
 export const defaultSettings: AcademySettings = {
   guaranteeText:
-    "החזר מלא בתוך 14 יום מיום הרכישה, בלי דמי ביטול ובלי תלות בהתקדמות. מבטלים באזור האישי או בדוא״ל ceo@beosystem.co.il. ההחזר יועבר בתוך 14 יום מהבקשה.",
+    "החזר מלא בתוך 14 יום מיום הרכישה, בלי דמי ביטול ובלי תלות בהתקדמות. מבטלים באזור האישי או בדוא״ל ceo@beosystem.com. ההחזר יועבר בתוך 14 יום מהבקשה.",
   instructorName: "Beo Systems",
   instructorRole: "Beo Systems",
   instructorPhoto: "",

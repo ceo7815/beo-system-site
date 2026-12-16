@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
 import { accessExpiry, entitlementActive, REFUND_WINDOW_MS } from "./access";
 import { defaultBundles, defaultCoupons, defaultSettings, DEV_ADMIN_EMAIL, DEV_ADMIN_NAME } from "./defaults";
-import { hashPassword } from "./crypto";
+import { hashPassword, readSession, signSession } from "./crypto";
 import type {
   AcademySettings,
   Bundle,
@@ -45,6 +45,7 @@ export type DbShape = {
   certificates: Certificate[];
   onboarding: OnboardingMail[];
   cancellations: Cancellation[];
+  webhookKeys: string[];
 };
 
 export function emptyDb(): DbShape {
@@ -66,6 +67,7 @@ export function emptyDb(): DbShape {
     certificates: [],
     onboarding: [],
     cancellations: [],
+    webhookKeys: [],
   };
 }
 
@@ -678,6 +680,31 @@ export class MemoryStore {
     this.afterWrite();
   }
 
+  async issueSession(userId: string): Promise<string> {
+    return signSession(userId);
+  }
+
+  async userIdForSession(token: string | null): Promise<string | null> {
+    return readSession(token);
+  }
+
+  async revokeSession(_token: string | null): Promise<void> {}
+
+  /** Returns false when this provider event was already accepted. */
+  async claimWebhook(provider: string, eventKey: string): Promise<boolean> {
+    const key = `${provider}:${eventKey}`;
+    if (this.db.webhookKeys.includes(key)) return false;
+    this.db.webhookKeys.push(key);
+    this.afterWrite();
+    return true;
+  }
+
+  async releaseWebhook(provider: string, eventKey: string): Promise<void> {
+    const key = `${provider}:${eventKey}`;
+    this.db.webhookKeys = this.db.webhookKeys.filter((item) => item !== key);
+    this.afterWrite();
+  }
+
   async unsubscribe(email: string): Promise<void> {
     const normalized = email.trim().toLowerCase();
     const user = this.db.users.find((row) => row.email === normalized);
@@ -715,6 +742,7 @@ export class FileStore extends MemoryStore {
         onboarding: parsed.onboarding || [],
         cancellations: parsed.cancellations || [],
         prices: parsed.prices || [],
+        webhookKeys: parsed.webhookKeys || [],
       };
     } catch {
       this.db = emptyDb();
@@ -740,24 +768,27 @@ export function dataFilePath(): string {
   return `${dir}/db.json`;
 }
 
-export const SUPABASE_ENV_ERROR =
-  "Academy production requires ACADEMY_SUPABASE_URL and ACADEMY_SUPABASE_SERVICE_ROLE_KEY. The JSON store is only for development. Apply supabase/academy/migrations to a separate Supabase project and expose the academy schema in the API settings.";
+export const DATABASE_ENV_ERROR =
+  "Academy production requires ACADEMY_DATABASE_URL, ACADEMY_SUPABASE_URL and ACADEMY_SUPABASE_SERVICE_ROLE_KEY. The JSON store is only for development. Apply supabase/academy/migrations to schema academy on Supabase project beo-os. Do not use the anon key.";
 
 export function productionAcademy(): boolean {
   return process.env.NODE_ENV === "production" && process.env.ACADEMY_SERVER === "1";
 }
 
-/**
- * Production (NODE_ENV=production and ACADEMY_SERVER=1) uses Supabase only.
- * A missing URL or service role key stops startup. The JSON file store stays available in development.
- */
-export function assertDatabaseNotUsed() {
-  if (productionAcademy()) return;
-  if (process.env.ACADEMY_DB_DRIVER === "postgres") {
-    throw new Error(
-      "ACADEMY_DB_DRIVER=postgres is not a connection. In production set ACADEMY_SUPABASE_URL and ACADEMY_SUPABASE_SERVICE_ROLE_KEY.",
-    );
+export function databaseRequested(): boolean {
+  return productionAcademy() || process.env.ACADEMY_DB_DRIVER === "postgres";
+}
+
+/** Rejects the anon key. The service role value stays in server memory. */
+export function assertServiceRoleKey(key: string) {
+  const payload = key.split(".")[1] || "";
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { role?: string };
+    if (parsed.role === "service_role") return;
+  } catch {
+    /* fall through */
   }
+  throw new Error("ACADEMY_SUPABASE_SERVICE_ROLE_KEY must be the service role key. Do not use the anon key.");
 }
 
 export async function ensureSeed(store: MemoryStore, options?: { adminPasswordHash?: string }) {
@@ -786,14 +817,22 @@ export async function ensureSeed(store: MemoryStore, options?: { adminPasswordHa
 }
 
 export async function getStore(): Promise<MemoryStore> {
-  assertDatabaseNotUsed();
-  if (productionAcademy()) {
-    const url = (process.env.ACADEMY_SUPABASE_URL || "").trim();
-    const key = (process.env.ACADEMY_SUPABASE_SERVICE_ROLE_KEY || "").trim();
-    if (!url || !key) throw new Error(SUPABASE_ENV_ERROR);
+  if (databaseRequested()) {
+    const databaseUrl = (process.env.ACADEMY_DATABASE_URL || "").trim();
+    const supabaseUrl = (process.env.ACADEMY_SUPABASE_URL || "").trim();
+    const serviceKey = (process.env.ACADEMY_SUPABASE_SERVICE_ROLE_KEY || "").trim();
+    if (productionAcademy()) {
+      if (!databaseUrl || !supabaseUrl || !serviceKey) throw new Error(DATABASE_ENV_ERROR);
+      assertServiceRoleKey(serviceKey);
+    } else if (!databaseUrl) {
+      throw new Error(
+        "ACADEMY_DATABASE_URL is required when ACADEMY_DB_DRIVER=postgres. Leave ACADEMY_DB_DRIVER unset to use the development JSON store.",
+      );
+    }
+    if (serviceKey) assertServiceRoleKey(serviceKey);
     if (!singleton) {
-      const { SupabaseStore } = await import("./supabase-store");
-      const store = new SupabaseStore(url, key);
+      const { PostgresStore } = await import("./postgres-store");
+      const store = new PostgresStore(databaseUrl);
       await store.ping();
       await ensureSeed(store);
       singleton = store;

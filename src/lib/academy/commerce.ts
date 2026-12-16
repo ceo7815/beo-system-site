@@ -3,6 +3,7 @@ import { courses, getCourse } from "./content";
 import { clampInstallments, defaultMaxInstallments, planInstallments } from "./installments";
 import { quotePurchase, type PricedCourse } from "./money";
 import type { MemoryStore } from "./store";
+import { applyUpsellDiscount } from "./sales-copy";
 import { isPaymentTest, PAYMENT_TEST_ILS, PAYMENT_TEST_SLUG, PAYMENT_TEST_TITLE, testProductEnabled } from "./test-product";
 import type { Order, PaymentProviderId, Quote } from "./types";
 
@@ -126,6 +127,7 @@ export async function createPendingOrder(
     fbclid?: string;
     fbp?: string;
     fbc?: string;
+    upsell?: boolean;
   },
 ): Promise<{ order: Order; quote: Quote; reused: boolean }> {
   const key = input.idempotencyKey || randomUUID();
@@ -146,7 +148,7 @@ export async function createPendingOrder(
       },
     };
   }
-  const quote = await buildQuote(store, input);
+  const quote = applyUpsellDiscount(await buildQuote(store, input), Boolean(input.upsell));
   if (quote.couponError || quote.items.length === 0 || quote.totalIls < 0) {
     throw new Error(quote.couponError || "quote-invalid");
   }

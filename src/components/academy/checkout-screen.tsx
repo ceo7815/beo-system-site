@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, hasMetaConsent, ils, trackBrowser } from "@/components/academy/client";
-import { CourseCover } from "@/components/academy/cover";
+import { BundleCover, CourseCover } from "@/components/academy/cover";
 import { coverAlt } from "@/lib/academy/cover";
+import { ACADEMY_CONTACT_EMAIL, ACADEMY_SELLER, defaultBundles } from "@/lib/academy/defaults";
 import { aedChargeNote } from "@/lib/academy/money";
 import { Skeleton } from "@/components/academy/parts";
 
@@ -17,13 +18,45 @@ type Quote = {
 
 type Offer = {
   title: string;
+  promise: string;
   coverUrl: string;
+  covers: { slug: string; title: string; coverUrl: string }[];
+  lessons: number;
+  minutes: number;
   totalIls: number;
   courseSlug: string;
   bundleSlug: string;
+  upsell: boolean;
 };
 
-const included = ["כל השיעורים, התרגילים והבחנים", "גישה ל 12 חודשים מיום הרכישה", "תעודת סיום אחרי הקורס והפרויקט"];
+const COVER = "https://pub-10424f85937e411287a26bff5d2366e5.r2.dev/covers";
+
+const STATIC_COURSES: Record<string, { title: string; priceIls: number; lessons: number; minutes: number; promise: string }> = {
+  "chatgpt-from-zero": { title: "ChatGPT ובינה מלאכותית מאפס", priceIls: 297, lessons: 24, minutes: 315, promise: "לחסוך שעות עבודה בשבוע, מאפס ובעברית" },
+  "ai-for-business": { title: "AI לעסקים ואוטומציות", priceIls: 697, lessons: 24, minutes: 319, promise: "סדר בפניות ובמעקב, בלי להתחיל מאפס" },
+  "ai-agents": { title: "בניית סוכני AI", priceIls: 897, lessons: 24, minutes: 328, promise: "טיוטה לפנייה, ועצירה לפני שליחה" },
+  "ai-images": { title: "יצירת תמונות ועיצוב באמצעות AI", priceIls: 397, lessons: 24, minutes: 312, promise: "תמונות לעסק בלי מעצב בכל פוסט" },
+  "ai-video": { title: "יצירת סרטונים באמצעות AI", priceIls: 497, lessons: 24, minutes: 320, promise: "סרטון עסקי קצר בלי צוות הפקה" },
+  "vibe-coding": { title: "Vibe Coding: בניית אתרים ואפליקציות בעזרת AI", priceIls: 997, lessons: 24, minutes: 315, promise: "דף או כלי קטן, עם בדיקה לפני פרסום" },
+};
+
+const CHECKLIST = [
+  "כל השיעורים והתרגילים",
+  "12 חודשים של גישה",
+  "תעודת סיום",
+  "החזר מלא בתוך 14 יום, בלי דמי ביטול",
+];
+
+type FieldErrors = { name?: string; email?: string; phone?: string };
+
+function phoneOk(value: string): boolean {
+  const digits = value.replace(/\D/g, "");
+  return digits.length >= 9 && digits.length <= 15;
+}
+
+function emailOk(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
 
 function readAttribution() {
   const params = new URLSearchParams(window.location.search);
@@ -49,51 +82,114 @@ function readAttribution() {
   };
 }
 
+function staticOffer(courseSlug: string, bundleSlug: string, upsell: boolean): Offer | null {
+  if (bundleSlug) {
+    const bundle = defaultBundles.find((item) => item.slug === bundleSlug && item.active);
+    if (!bundle) return null;
+    const included = bundle.courseSlugs.map((slug) => STATIC_COURSES[slug]).filter(Boolean);
+    return {
+      title: bundle.title,
+      promise: bundle.description,
+      coverUrl: included[0] ? `${COVER}/${bundle.courseSlugs[0]}.webp` : "",
+      covers: included.map((course, index) => ({
+        slug: bundle.courseSlugs[index],
+        title: course.title,
+        coverUrl: `${COVER}/${bundle.courseSlugs[index]}.webp`,
+      })),
+      lessons: included.reduce((sum, course) => sum + course.lessons, 0),
+      minutes: included.reduce((sum, course) => sum + course.minutes, 0),
+      totalIls: bundle.priceIls,
+      courseSlug: "",
+      bundleSlug,
+      upsell,
+    };
+  }
+  const course = STATIC_COURSES[courseSlug];
+  if (!course) return null;
+  return {
+    title: course.title,
+    promise: course.promise,
+    coverUrl: `${COVER}/${courseSlug}.webp`,
+    covers: [],
+    lessons: course.lessons,
+    minutes: course.minutes,
+    totalIls: course.priceIls,
+    courseSlug,
+    bundleSlug: "",
+    upsell,
+  };
+}
+
 export function CheckoutScreen() {
   const router = useRouter();
   const [offer, setOffer] = useState<Offer | null>(null);
+  const [ready, setReady] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [fields, setFields] = useState<FieldErrors>({});
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [preview, setPreview] = useState(false);
   const [chargeNote, setChargeNote] = useState("");
-  const [testOnly, setTestOnly] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const courseSlug = params.get("course") || "";
     const bundleSlug = params.get("bundle") || "";
-    Promise.all([
-      api<{ courses: { slug: string; title: string; coverUrl: string }[]; bundles: { slug: string; title: string; courseSlugs: string[] }[] }>(
-        "/academy/api/catalog",
-      ),
-      api<{ quote: Quote; charge: { aed: string; minimumAed: string; raised: boolean } | null }>("/academy/api/checkout/quote", {
-        courseSlug,
-        bundleSlug,
-      }),
-    ])
-      .then(([catalog, quoted]) => {
-        if (!quoted.quote.items.length) {
-          setError(quoted.quote.couponError || "המוצר לא זמין");
-          return;
-        }
-        const course = catalog.courses.find((item) => item.slug === courseSlug);
-        const bundle = catalog.bundles.find((item) => item.slug === bundleSlug);
-        const title = quoted.quote.items[0]?.title || course?.title || bundle?.title || "";
-        const coverUrl = course?.coverUrl || catalog.courses.find((item) => item.slug === bundle?.courseSlugs[0])?.coverUrl || "";
-        setTestOnly(courseSlug === "payment-test");
+    const upsell = params.get("upsell") === "1";
+    const local = staticOffer(courseSlug, bundleSlug, upsell);
+    queueMicrotask(() => {
+      if (local) setOffer(local);
+      setReady(true);
+    });
+    api<{ quote: Quote; charge: { aed: string; minimumAed: string; raised: boolean } | null }>("/academy/api/checkout/quote", {
+      courseSlug,
+      bundleSlug,
+      upsell,
+    })
+      .then((quoted) => {
+        if (!quoted.quote.items.length) return;
+        const title = quoted.quote.items[0]?.title || "";
+        setOffer((current) =>
+          current
+            ? { ...current, title: title || current.title, totalIls: quoted.quote.totalIls }
+            : {
+                title,
+                promise: courseSlug === "payment-test" ? "בדיקת חיוב בלבד. לא נפתח קורס." : "",
+                coverUrl: "",
+                covers: [],
+                lessons: 0,
+                minutes: 0,
+                totalIls: quoted.quote.totalIls,
+                courseSlug,
+                bundleSlug,
+                upsell,
+              },
+        );
         if (quoted.charge?.raised) {
           setChargeNote(`Ziina דורשת מינימום ${quoted.charge.minimumAed} דירהם. החיוב בפועל יהיה ${quoted.charge.aed} AED.`);
         }
-        setOffer({ title, coverUrl, totalIls: quoted.quote.totalIls, courseSlug, bundleSlug });
       })
-      .catch((caught) => setError(caught instanceof Error ? caught.message : "לא הצלחנו לחשב מחיר"));
+      .catch(() => {
+        if (local) setPreview(true);
+      });
   }, []);
+
+  function validate(): FieldErrors {
+    const next: FieldErrors = {};
+    if (name.trim().length < 2) next.name = "כתבו שם מלא";
+    if (!emailOk(email.trim())) next.email = "האימייל לא תקין";
+    if (!phoneOk(phone)) next.phone = "מספר לא תקין. ישראל 05X, או איחוד האמירויות +971";
+    return next;
+  }
 
   async function pay(event: React.FormEvent) {
     event.preventDefault();
-    if (!offer) return;
+    if (!offer || preview) return;
+    const next = validate();
+    setFields(next);
+    if (Object.keys(next).length) return;
     setPending(true);
     setError("");
     try {
@@ -109,6 +205,7 @@ export function CheckoutScreen() {
           marketingOptIn: false,
           metaConsent: hasMetaConsent(),
           installments: 1,
+          upsell: offer.upsell,
           ...readAttribution(),
           idempotencyKey: `ad-${offer.courseSlug || offer.bundleSlug}-${email.trim().toLowerCase()}`,
         },
@@ -120,46 +217,111 @@ export function CheckoutScreen() {
       if (target.origin === window.location.origin) router.push(`${target.pathname}${target.search}`);
       else window.location.assign(result.redirectUrl);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "התשלום לא נפתח");
+      setError(caught instanceof Error ? caught.message : "התשלום לא נפתח. אפשר לנסות שוב.");
       setPending(false);
     }
   }
 
-  if (!offer && !error) {
+  if (!ready) {
     return (
-      <main className="academy-checkout mx-auto max-w-md space-y-3">
-        <Skeleton className="h-36 w-full" />
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-24 w-full" />
+      <main className="academy-checkout mx-auto max-w-5xl space-y-3">
+        <Skeleton className="h-8 w-40" />
+        <Skeleton className="h-56 w-full" />
+        <Skeleton className="h-40 w-full" />
       </main>
     );
   }
 
   return (
-    <main className="academy-checkout mx-auto max-w-md">
-      {offer ? <CourseCover src={offer.coverUrl} alt={coverAlt(offer.title)} /> : null}
-      <h1 className="text-2xl font-semibold leading-tight">{offer?.title}</h1>
-      <ul className="mt-3 space-y-1 text-sm leading-6">
-        {(testOnly ? ["בדיקת חיוב בלבד", "לא נפתח קורס", "אחרי התשלום מגיעים לעמוד האישור"] : included).map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </ul>
-      {offer ? (
-        <>
-          <p className="mt-3 text-3xl font-semibold">{ils(offer.totalIls)}</p>
-          <p className="text-sm leading-6 text-muted">{chargeNote || aedChargeNote(offer.totalIls)}</p>
-        </>
-      ) : null}
-      <p className="mt-2 text-sm leading-6">החזר מלא בתוך 14 יום, בלי דמי ביטול.</p>
-      <form className="mt-4 space-y-2" onSubmit={pay}>
-        <input name="name" required minLength={2} autoComplete="name" placeholder="שם מלא" value={name} onChange={(event) => setName(event.target.value)} className="w-full rounded-2xl border border-line px-4 py-3" />
-        <input name="email" type="email" required autoComplete="email" placeholder="אימייל" value={email} onChange={(event) => setEmail(event.target.value)} className="w-full rounded-2xl border border-line px-4 py-3" dir="ltr" />
-        <input name="phone" type="tel" required autoComplete="tel" placeholder="טלפון" value={phone} onChange={(event) => setPhone(event.target.value)} className="w-full rounded-2xl border border-line px-4 py-3" dir="ltr" />
-        {error ? <p className="text-sm text-brand-hot">{error}</p> : null}
-        <button className="academy-btn mt-1 w-full text-lg" type="submit" disabled={pending || !offer}>
-          {pending ? "פותחים תשלום" : "לתשלום"}
-        </button>
-      </form>
+    <main className="academy-checkout mx-auto grid max-w-5xl gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+      <section className="order-1 lg:order-2">
+        {offer?.covers.length ? (
+          <BundleCover covers={offer.covers} />
+        ) : offer ? (
+          <CourseCover src={offer.coverUrl} alt={coverAlt(offer.title)} />
+        ) : null}
+        <article className="academy-card">
+          <h2 className="text-2xl font-semibold leading-tight">{offer?.title || "המוצר לא נמצא"}</h2>
+          {offer ? <p className="mt-2 leading-7">{offer.promise}</p> : null}
+          {offer ? (
+            <p className="mt-2 text-sm text-muted">
+              {offer.lessons} שיעורים · {offer.minutes} דקות
+            </p>
+          ) : null}
+          {offer?.covers.length ? (
+            <ul className="mt-3 space-y-1 text-sm leading-6">
+              {offer.covers.map((course) => (
+                <li key={course.slug}>{course.title}</li>
+              ))}
+            </ul>
+          ) : null}
+          {offer ? <p className="mt-4 text-4xl font-semibold">{ils(offer.totalIls)}</p> : null}
+          {offer ? <p className="mt-1 text-xs leading-5 text-muted">{chargeNote || aedChargeNote(offer.totalIls)}</p> : null}
+        </article>
+      </section>
+
+      <section className="order-2 lg:order-1">
+        <p className="text-sm text-muted">פרטים · תשלום · גישה</p>
+        <h1 className="mt-2 text-3xl font-semibold leading-tight">כמעט סיימת, עוד צעד אחד</h1>
+        <ul className="mt-5 space-y-2">
+          {CHECKLIST.map((item) => (
+            <li key={item} className="flex items-start gap-2 leading-7">
+              <span aria-hidden className="mt-1 text-brand">✓</span>
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+        <form className="academy-card mt-5 space-y-3" onSubmit={pay} noValidate>
+          <label className="block text-sm font-semibold">
+            שם מלא
+            <input name="name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full rounded-2xl border border-line px-4 py-3 font-normal" />
+            {fields.name ? <span className="mt-1 block font-normal text-red-700">{fields.name}</span> : null}
+          </label>
+          <label className="block text-sm font-semibold">
+            אימייל
+            <input name="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} className="mt-1 w-full rounded-2xl border border-line px-4 py-3 font-normal" dir="ltr" />
+            {fields.email ? <span className="mt-1 block font-normal text-red-700">{fields.email}</span> : null}
+          </label>
+          <label className="block text-sm font-semibold">
+            טלפון
+            <input name="phone" type="tel" autoComplete="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full rounded-2xl border border-line px-4 py-3 font-normal" dir="ltr" />
+            <span className="mt-1 block font-normal text-xs text-muted">ישראל 05X, או איחוד האמירויות +971</span>
+            {fields.phone ? <span className="mt-1 block font-normal text-red-700">{fields.phone}</span> : null}
+          </label>
+          {error ? (
+            <div className="academy-alert" role="alert">
+              <p>{error}</p>
+              <button type="button" className="mt-2 underline" onClick={() => setError("")}>
+                סגירה וניסיון נוסף
+              </button>
+            </div>
+          ) : null}
+          {preview ? <p className="text-sm leading-6 text-muted">תצוגה מקדימה, התשלום פעיל רק באתר החי</p> : null}
+          <button className="academy-btn w-full text-lg" type="submit" disabled={pending || !offer || preview}>
+            {pending ? "פותחים תשלום" : `לתשלום מאובטח · ${offer ? ils(offer.totalIls) : ""}`}
+          </button>
+          <p className="text-xs leading-5 text-muted">🔒 תשלום מאובטח דרך Ziina · Apple Pay · Visa · Mastercard</p>
+          <p className="text-xs leading-5 text-muted">החזר מלא בתוך 14 יום, בלי דמי ביטול. המוכרת: {ACADEMY_SELLER}.</p>
+          <p className="text-xs leading-5">
+            <Link href="/academy/legal/terms">תנאי רכישה</Link>
+            {" · "}
+            <Link href="/academy/legal/privacy">פרטיות</Link>
+          </p>
+        </form>
+        <section className="mt-6 space-y-2">
+          {[
+            ["מתי נפתחת הגישה?", "מיד אחרי שהתשלום מאושר. נכנסים לשיעור הראשון מהעמוד הבא."],
+            ["איך מקבלים החזר?", "בתוך 14 יום מהרכישה, בלי דמי ביטול. כותבים מאזור האישי או אל " + ACADEMY_CONTACT_EMAIL + "."],
+            ["למה החיוב בדירהם?", "Ziina מחייבת במטבע של איחוד האמירויות. המחיר שאתם רואים נשאר בשקלים."],
+          ].map(([q, a]) => (
+            <details key={q} className="academy-card">
+              <summary className="cursor-pointer font-semibold">{q}</summary>
+              <p className="mt-2 leading-7 text-muted">{a}</p>
+            </details>
+          ))}
+          <p className="text-sm text-muted">צריך עזרה? {ACADEMY_CONTACT_EMAIL}</p>
+        </section>
+      </section>
     </main>
   );
 }

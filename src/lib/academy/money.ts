@@ -1,7 +1,8 @@
 import type { Bundle, Coupon, OrderItem, Quote } from "./types";
 
 export function aedChargeNote(amountIls: number): string {
-  return `החיוב מתבצע בדירהם (AED) לפי שער קבוע, בסכום של ${formatIls(amountIls)}.`;
+  void amountIls;
+  return "הכרטיס יחויב בדירהם (AED) לפי השער של היום.";
 }
 
 export function formatIls(amount: number): string {

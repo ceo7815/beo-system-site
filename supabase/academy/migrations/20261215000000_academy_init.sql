@@ -1,7 +1,8 @@
--- Beo Academy schema. Apply this ONLY to a separate Supabase/Postgres project.
--- Do not run it on the existing Beo Systems site database.
--- The Next server is expected to use a server role that bypasses RLS.
--- The anon and authenticated roles have no broad access.
+-- Beo Academy schema. Apply only on the existing Supabase project beo-os
+-- (ref valdaydyzjpwwbczwzot), and only inside schema academy.
+-- Do not create or alter anything in public, private, auth, or storage.
+-- The Node server connects with ACADEMY_DATABASE_URL (a direct or session-pooler role).
+-- The anon key is never used. The service role key stays on the server.
 
 create schema if not exists academy;
 

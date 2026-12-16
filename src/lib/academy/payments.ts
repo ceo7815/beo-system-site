@@ -49,8 +49,10 @@ export const ZIINA_MIN_FILS = 200;
 export const ZIINA_WEBHOOK_IPS = ["3.29.184.186", "3.29.190.95", "20.233.47.127", "13.202.161.181"] as const;
 
 export function ziinaClientIp(request: Request): string {
+  const cloudflare = request.headers.get("cf-connecting-ip")?.trim() || "";
+  if (cloudflare) return cloudflare;
   const forwarded = (request.headers.get("x-forwarded-for") || "").split(",")[0]?.trim() || "";
-  return request.headers.get("cf-connecting-ip") || request.headers.get("x-real-ip") || forwarded;
+  return forwarded || request.headers.get("x-real-ip")?.trim() || "";
 }
 
 export function verifyZiinaHmac(raw: string, header: string, secret: string): boolean {

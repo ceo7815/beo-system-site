@@ -178,6 +178,8 @@ body:has(.academy-root) .hud-logo {
   color: #1c1430;
 }
 
+body:has(.academy-checkout) .hud-chrome,
+body:has(.academy-checkout) .hud-logo,
 body:has(.academy-checkout) .hud-slate,
 body:has(.academy-checkout) .social-rail,
 body:has(.academy-checkout) .a11y-dock,
@@ -194,10 +196,50 @@ body:has(.academy-checkout) .academy-frame {
   padding-top: 0.75rem;
 }
 
+@media (min-width: 768px) {
+  body:has(.academy-checkout) .academy-frame {
+    padding-top: 0.75rem;
+  }
+}
+
+.academy-guarantee {
+  display: inline-block;
+  margin-top: 0.75rem;
+  border-radius: 999px;
+  background: #efe8fb;
+  color: #1c1430;
+  padding: 0.45rem 0.9rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.academy-trailer {
+  position: relative;
+}
+
+.academy-trailer-play {
+  position: absolute;
+  inset: auto 1rem 1rem auto;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1c1430;
+  padding: 0.55rem 0.9rem;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(28, 20, 48, 0.16);
+}
+
+.academy-alert {
+  border-radius: 1rem;
+  background: #fde8e8;
+  color: #7f1d1d;
+  padding: 0.8rem 1rem;
+  line-height: 1.6;
+}
+
 body:has(.academy-checkout) .academy-checkout .academy-cover {
-  width: min(100%, 16rem);
-  max-height: 9rem;
-  margin-inline: auto;
+  width: 100%;
+  max-height: none;
+  margin-bottom: 1rem;
 }
 
 .academy-skel {
