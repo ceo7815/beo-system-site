@@ -10,14 +10,17 @@ import { canIssueCertificate, runOnboarding, scheduleOnboarding, verifyUnsubscri
 import { issueInvoice } from "./invoice";
 import { defaultMaxInstallments, formatInstallmentPlan, planInstallments } from "./installments";
 import { sendMetaEvent } from "./meta";
+import { isPaymentTest } from "./test-product";
 import {
   fetchZiinaIntent,
+  ilsToAedFils,
   parseCardcomWebhook,
   parseStripeWebhook,
   parseZiinaWebhook,
   paymentProvider,
   startCheckout,
   verifyTestSignature,
+  ZIINA_MIN_FILS,
 } from "./payments";
 import { getStore, toPublicUser, type MemoryStore } from "./store";
 import type { Coupon, QuizQuestion } from "./types";
@@ -105,6 +108,16 @@ async function signInLinks(store: MemoryStore, user: { id: string; email: string
   };
 }
 
+function paymentTestCharge(): { fils: number; aed: string; minimumAed: string; raised: boolean } | null {
+  try {
+    const raw = ilsToAedFils(1);
+    const fils = Math.max(raw, ZIINA_MIN_FILS);
+    return { fils, aed: (fils / 100).toFixed(2), minimumAed: (ZIINA_MIN_FILS / 100).toFixed(2), raised: fils > raw };
+  } catch {
+    return null;
+  }
+}
+
 function phoneOk(value: string): boolean {
   const digits = value.replace(/\D/g, "");
   return digits.length >= 9 && digits.length <= 15;
@@ -163,7 +176,7 @@ async function grantPaid(store: MemoryStore, orderId: string, providerRef: strin
         await sendMail(message);
         await sendMail(magicMail);
         await sendMail(passwordMail);
-        await scheduleOnboarding(store, user);
+        if (!result.order.courseSlugs.every(isPaymentTest)) await scheduleOnboarding(store, user);
       } catch {
         /* access stays granted even if mail fails */
       }
@@ -182,7 +195,7 @@ async function grantPaid(store: MemoryStore, orderId: string, providerRef: strin
         }
       }
     }
-    if (result.order.metaConsent) {
+    if (result.order.metaConsent && !result.order.courseSlugs.every(isPaymentTest)) {
       try {
         await sendMetaEvent({
           eventName: "Purchase",
@@ -304,14 +317,15 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
     if (parts[0] === "checkout" && parts[1] === "quote" && method === "POST") {
       const body = await readJson(request);
       const store = await getStore();
+      const courseSlug = stringOrNull(body.courseSlug);
       const quote = await buildQuote(store, {
-        courseSlug: stringOrNull(body.courseSlug),
+        courseSlug,
         bundleSlug: stringOrNull(body.bundleSlug),
         couponCode: stringOrNull(body.couponCode),
       });
       const provider = paymentProvider();
       if (provider === "ziina") quote.maxInstallments = 1;
-      return json({ quote });
+      return json({ quote, charge: isPaymentTest(courseSlug) ? paymentTestCharge() : null });
     }
 
     if (parts[0] === "checkout" && method === "POST" && parts.length === 1) {
@@ -386,7 +400,7 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
           chargeCurrency: start.chargeCurrency ?? null,
           metaConsent: body.metaConsent === true,
         });
-        if (body.metaConsent === true) {
+        if (body.metaConsent === true && !created.order.courseSlugs.every(isPaymentTest)) {
           try {
             await sendMetaEvent({
               eventName: "InitiateCheckout",

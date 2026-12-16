@@ -383,6 +383,7 @@ export class MemoryStore {
     order.paidAt = now.toISOString();
     const expiresAt = accessExpiry(order.paidAt);
     for (const slug of order.courseSlugs) {
+      if (slug === "payment-test") continue;
       const existing = this.db.entitlements.find((row) => row.userId === order.userId && row.courseSlug === slug);
       if (!existing) {
         this.db.entitlements.push({

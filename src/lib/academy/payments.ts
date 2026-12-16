@@ -44,7 +44,7 @@ export function ilsToAedFils(ils: number, rate = ilsToAedRate()): number {
 
 const ZIINA_API = "https://api-v2.ziina.com/api";
 /** Documented minimum charge is 2 AED. */
-const ZIINA_MIN_FILS = 200;
+export const ZIINA_MIN_FILS = 200;
 /** Source IPs from https://docs.ziina.com/api-reference/webhook */
 export const ZIINA_WEBHOOK_IPS = ["3.29.184.186", "3.29.190.95", "20.233.47.127", "13.202.161.181"] as const;
 
@@ -201,10 +201,18 @@ export async function parseStripeWebhook(request: Request): Promise<WebhookResul
   return { orderId, providerRef: session?.id || "", status: paid ? "paid" : "failed" };
 }
 
+/** Ziina rejects charges under 2 AED (200 fils). */
+export function ziinaFilsForOrder(totalIls: number, allowMinimumFloor: boolean): number {
+  const fils = ilsToAedFils(totalIls);
+  if (fils >= ZIINA_MIN_FILS) return fils;
+  if (allowMinimumFloor) return ZIINA_MIN_FILS;
+  throw new Error("ziina-amount");
+}
+
 async function startZiina(order: Order, requestUrl: string): Promise<CheckoutStart> {
   const key = process.env.ZIINA_API_KEY || "";
   if (!key) throw new Error("ziina-not-configured");
-  const fils = ilsToAedFils(order.totalIls);
+  const fils = ziinaFilsForOrder(order.totalIls, order.courseSlugs.includes("payment-test"));
   if (fils < ZIINA_MIN_FILS) throw new Error("ziina-amount");
   const origin = originFrom(requestUrl);
   const course = order.courseSlugs[0] || "";

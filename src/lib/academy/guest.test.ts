@@ -3,6 +3,48 @@ import test from "node:test";
 import { handleAcademyApi } from "./http";
 import { getStore, resetStoreForTests } from "./store";
 
+test("payment test product stays hidden until the flag is on", async () => {
+  const previous = process.env.ACADEMY_ENABLE_TEST_PRODUCT;
+  const rate = process.env.ACADEMY_ILS_TO_AED;
+  process.env.ACADEMY_STORE = "memory";
+  process.env.ACADEMY_SESSION_SECRET = "test-secret";
+  delete process.env.ACADEMY_ENABLE_TEST_PRODUCT;
+  process.env.ACADEMY_ILS_TO_AED = "1";
+  resetStoreForTests();
+  try {
+    const hidden = await handleAcademyApi(
+      new Request("http://localhost/academy/api/checkout/quote", {
+        method: "POST",
+        body: JSON.stringify({ courseSlug: "payment-test" }),
+      }),
+    );
+    const hiddenBody = (await hidden.json()) as { quote: { items: unknown[]; couponError: string | null } };
+    assert.equal(hiddenBody.quote.items.length, 0);
+    const catalog = await handleAcademyApi(new Request("http://localhost/academy/api/catalog"));
+    const catalogBody = (await catalog.json()) as { courses: { slug: string }[] };
+    assert.equal(catalogBody.courses.some((course) => course.slug === "payment-test"), false);
+    process.env.ACADEMY_ENABLE_TEST_PRODUCT = "1";
+    const shown = await handleAcademyApi(
+      new Request("http://localhost/academy/api/checkout/quote", {
+        method: "POST",
+        body: JSON.stringify({ courseSlug: "payment-test" }),
+      }),
+    );
+    const shownBody = (await shown.json()) as { quote: { totalIls: number; items: { title: string }[] }; charge: { fils: number; aed: string; raised: boolean } };
+    assert.equal(shownBody.quote.totalIls, 1);
+    assert.equal(shownBody.quote.items[0]?.title, "בדיקת תשלום");
+    assert.equal(shownBody.charge.raised, true);
+    assert.equal(shownBody.charge.fils, 200);
+    assert.equal(shownBody.charge.aed, "2.00");
+  } finally {
+    if (previous === undefined) delete process.env.ACADEMY_ENABLE_TEST_PRODUCT;
+    else process.env.ACADEMY_ENABLE_TEST_PRODUCT = previous;
+    if (rate === undefined) delete process.env.ACADEMY_ILS_TO_AED;
+    else process.env.ACADEMY_ILS_TO_AED = rate;
+    resetStoreForTests();
+  }
+});
+
 test("guest checkout keeps campaign fields and skips the account step", async () => {
   const previous = {
     store: process.env.ACADEMY_STORE,

@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/academy/parts";
 type Quote = {
   items: { title: string; unitIls: number }[];
   totalIls: number;
+  couponError: string | null;
 };
 
 type Offer = {
@@ -56,6 +57,8 @@ export function CheckoutScreen() {
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [chargeNote, setChargeNote] = useState("");
+  const [testOnly, setTestOnly] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -65,13 +68,24 @@ export function CheckoutScreen() {
       api<{ courses: { slug: string; title: string; coverUrl: string }[]; bundles: { slug: string; title: string; courseSlugs: string[] }[] }>(
         "/academy/api/catalog",
       ),
-      api<{ quote: Quote }>("/academy/api/checkout/quote", { courseSlug, bundleSlug }),
+      api<{ quote: Quote; charge: { aed: string; minimumAed: string; raised: boolean } | null }>("/academy/api/checkout/quote", {
+        courseSlug,
+        bundleSlug,
+      }),
     ])
       .then(([catalog, quoted]) => {
+        if (!quoted.quote.items.length) {
+          setError(quoted.quote.couponError || "המוצר לא זמין");
+          return;
+        }
         const course = catalog.courses.find((item) => item.slug === courseSlug);
         const bundle = catalog.bundles.find((item) => item.slug === bundleSlug);
         const title = quoted.quote.items[0]?.title || course?.title || bundle?.title || "";
         const coverUrl = course?.coverUrl || catalog.courses.find((item) => item.slug === bundle?.courseSlugs[0])?.coverUrl || "";
+        setTestOnly(courseSlug === "payment-test");
+        if (quoted.charge?.raised) {
+          setChargeNote(`Ziina דורשת מינימום ${quoted.charge.minimumAed} דירהם. החיוב בפועל יהיה ${quoted.charge.aed} AED.`);
+        }
         setOffer({ title, coverUrl, totalIls: quoted.quote.totalIls, courseSlug, bundleSlug });
       })
       .catch((caught) => setError(caught instanceof Error ? caught.message : "לא הצלחנו לחשב מחיר"));
@@ -99,7 +113,9 @@ export function CheckoutScreen() {
           idempotencyKey: `ad-${offer.courseSlug || offer.bundleSlug}-${email.trim().toLowerCase()}`,
         },
       );
-      trackBrowser("InitiateCheckout", result.eventId, result.totalIls, [offer.courseSlug || offer.bundleSlug]);
+      if (offer.courseSlug !== "payment-test") {
+        trackBrowser("InitiateCheckout", result.eventId, result.totalIls, [offer.courseSlug || offer.bundleSlug]);
+      }
       const target = new URL(result.redirectUrl, window.location.origin);
       if (target.origin === window.location.origin) router.push(`${target.pathname}${target.search}`);
       else window.location.assign(result.redirectUrl);
@@ -124,14 +140,14 @@ export function CheckoutScreen() {
       {offer ? <CourseCover src={offer.coverUrl} alt={coverAlt(offer.title)} /> : null}
       <h1 className="text-2xl font-semibold leading-tight">{offer?.title}</h1>
       <ul className="mt-3 space-y-1 text-sm leading-6">
-        {included.map((item) => (
+        {(testOnly ? ["בדיקת חיוב בלבד", "לא נפתח קורס", "אחרי התשלום מגיעים לעמוד האישור"] : included).map((item) => (
           <li key={item}>{item}</li>
         ))}
       </ul>
       {offer ? (
         <>
           <p className="mt-3 text-3xl font-semibold">{ils(offer.totalIls)}</p>
-          <p className="text-sm leading-6 text-muted">{aedChargeNote(offer.totalIls)}</p>
+          <p className="text-sm leading-6 text-muted">{chargeNote || aedChargeNote(offer.totalIls)}</p>
         </>
       ) : null}
       <p className="mt-2 text-sm leading-6">החזר מלא בתוך 14 יום, בלי דמי ביטול.</p>

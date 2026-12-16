@@ -71,10 +71,14 @@ export function ThankYouScreen() {
     <main className="academy-checkout mx-auto max-w-md">
       <h1 className="text-3xl font-semibold">הגישה נפתחה</h1>
       <p className="mt-3 text-lg">{order.title}</p>
-      <p className="mt-2 text-muted">{ils(order.totalIls)}. הגישה פתוחה ל 12 חודשים.</p>
-      <Link className="academy-btn mt-6 w-full" href={order.courseSlug ? `/academy/learn/${order.courseSlug}` : "/academy/account"}>
-        מתחילים ללמוד
-      </Link>
+      <p className="mt-2 text-muted">
+        {order.courseSlug === "payment-test" ? `${ils(order.totalIls)}. לא נפתח קורס.` : `${ils(order.totalIls)}. הגישה פתוחה ל 12 חודשים.`}
+      </p>
+      {order.courseSlug === "payment-test" ? null : (
+        <Link className="academy-btn mt-6 w-full" href={order.courseSlug ? `/academy/learn/${order.courseSlug}` : "/academy/account"}>
+          מתחילים ללמוד
+        </Link>
+      )}
     </main>
   );
 }

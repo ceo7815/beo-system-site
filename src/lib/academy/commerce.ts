@@ -3,6 +3,7 @@ import { courses, getCourse } from "./content";
 import { clampInstallments, defaultMaxInstallments, planInstallments } from "./installments";
 import { quotePurchase, type PricedCourse } from "./money";
 import type { MemoryStore } from "./store";
+import { isPaymentTest, PAYMENT_TEST_ILS, PAYMENT_TEST_SLUG, PAYMENT_TEST_TITLE, testProductEnabled } from "./test-product";
 import type { Order, PaymentProviderId, Quote } from "./types";
 
 export async function pricedCatalog(store: MemoryStore): Promise<PricedCourse[]> {
@@ -39,6 +40,30 @@ export async function buildQuote(
   input: { courseSlug?: string | null; bundleSlug?: string | null; couponCode?: string | null },
   now = Date.now(),
 ): Promise<Quote> {
+  if (isPaymentTest(input.courseSlug) && !input.bundleSlug) {
+    if (!testProductEnabled()) {
+      return {
+        items: [],
+        courseSlugs: [],
+        subtotalIls: 0,
+        discountIls: 0,
+        totalIls: 0,
+        couponCode: null,
+        couponError: "המוצר לא זמין",
+        maxInstallments: 1,
+      };
+    }
+    return {
+      items: [{ kind: "course", slug: PAYMENT_TEST_SLUG, title: PAYMENT_TEST_TITLE, unitIls: PAYMENT_TEST_ILS }],
+      courseSlugs: [PAYMENT_TEST_SLUG],
+      subtotalIls: PAYMENT_TEST_ILS,
+      discountIls: 0,
+      totalIls: PAYMENT_TEST_ILS,
+      couponCode: null,
+      couponError: null,
+      maxInstallments: 1,
+    };
+  }
   const catalog = await pricedCatalog(store);
   const bySlug = new Map(catalog.map((course) => [course.slug, course]));
   if (input.bundleSlug) {
