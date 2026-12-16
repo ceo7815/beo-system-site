@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, hasMetaConsent, ils, trackBrowser } from "@/components/academy/client";
 import { BundleCover, CourseCover } from "@/components/academy/cover";
+import { GuaranteeMark } from "@/components/academy/guarantee";
 import { coverAlt } from "@/lib/academy/cover";
 import { ACADEMY_CONTACT_EMAIL, ACADEMY_SELLER, defaultBundles } from "@/lib/academy/defaults";
 import { aedChargeNote } from "@/lib/academy/money";
@@ -257,6 +258,7 @@ export function CheckoutScreen() {
           ) : null}
           {offer ? <p className="mt-4 text-4xl font-semibold">{ils(offer.totalIls)}</p> : null}
           {offer ? <p className="mt-1 text-xs leading-5 text-muted">{chargeNote || aedChargeNote(offer.totalIls)}</p> : null}
+          <GuaranteeMark />
         </article>
       </section>
 
@@ -297,6 +299,7 @@ export function CheckoutScreen() {
             </div>
           ) : null}
           {preview ? <p className="text-sm leading-6 text-muted">תצוגה מקדימה, התשלום פעיל רק באתר החי</p> : null}
+          <GuaranteeMark />
           <button className="academy-btn w-full text-lg" type="submit" disabled={pending || !offer || preview}>
             {pending ? "פותחים תשלום" : `לתשלום מאובטח · ${offer ? ils(offer.totalIls) : ""}`}
           </button>

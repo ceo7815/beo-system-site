@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { api, ils } from "@/components/academy/client";
+import { GuaranteeMark } from "@/components/academy/guarantee";
 import { PrivacyNotice } from "@/components/academy/privacy-notice";
 
 export function PreviewLeadForm({ courseSlug }: { courseSlug: string }) {
@@ -41,16 +42,19 @@ export function PreviewLeadForm({ courseSlug }: { courseSlug: string }) {
   );
 }
 
-export function StickyBuy({ href, priceIls, plan }: { href: string; priceIls: number; plan: string }) {
+export function StickyBuy({ href, priceIls, plan, guarantee = false }: { href: string; priceIls: number; plan: string; guarantee?: boolean }) {
   return (
     <div className="academy-sticky-cta">
-      <div>
-        <p className="font-semibold">{ils(priceIls)}</p>
-        <p className="text-xs text-muted">{plan}</p>
+      {guarantee ? <GuaranteeMark /> : null}
+      <div className="flex w-full items-center justify-between gap-3">
+        <div>
+          <p className="font-semibold">{ils(priceIls)}</p>
+          <p className="text-xs text-muted">{plan}</p>
+        </div>
+        <Link className="academy-btn" href={href}>
+          לרכישה
+        </Link>
       </div>
-      <Link className="academy-btn" href={href}>
-        לרכישה
-      </Link>
     </div>
   );
 }

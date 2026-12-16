@@ -10,7 +10,7 @@ export const BEO_LINE = "ביו סיסטם בונה מערכות בינה מלא
 const NEXT_SLUG: Record<string, string> = {
   "chatgpt-from-zero": "ai-for-business",
   "ai-for-business": "ai-agents",
-  "ai-agents": "ai-images",
+  "ai-agents": "ai-for-business",
   "ai-images": "ai-video",
   "ai-video": "vibe-coding",
   "vibe-coding": "ai-for-business",
@@ -19,7 +19,12 @@ const NEXT_SLUG: Record<string, string> = {
 const BENEFITS: Record<string, string[]> = {
   "chatgpt-from-zero": ["לכתוב מייל ללקוח בדקה", "לסכם פגישה בשניות", "ספריית פרומפטים מוכנה לעסק"],
   "ai-for-business": ["מענה ראשון לפנייה בלי להתחיל מאפס", "מעקב אחד ברור במקום פתקים", "טיוטה מוכנה, ושליחה רק אחרי שאישרתם"],
-  "ai-agents": ["טיוטת תשובה לפנייה בוואטסאפ", "משימה שנפתחת כשאדם צריך לטפל", "עצירה לפני שיוצא מסר ללקוח"],
+  "ai-agents": [
+    "למיין פנייה בוואטסאפ לשאלה, הזמנה, תלונה או בקשה מחוץ לתחום",
+    "להכין טיוטת תשובה שאפשר לאשר לפני שהיא יוצאת",
+    "לפתוח משימה אחת כשצריך לבדוק יומן, מסירה או טיפול",
+    "לארוז את המיון, הטיוטה והמשימה בלי לחפש את ההודעה מחדש",
+  ],
   "ai-images": ["תמונת מוצר לפוסט בלי לחכות למעצב", "סדרה שנראית אחידה", "קובץ מוכן לפוסט ולסטורי"],
   "ai-video": ["סרטון קצר לעסק בלי צוות הפקה", "כתוביות בעברית על המסך", "קובץ לסטורי וקובץ לאתר"],
   "vibe-coding": ["דף שירות בעברית שעולה לאוויר", "טופס פניות שעובד", "בדיקה לפני פרסום, בלי הפתעות"],
@@ -28,7 +33,7 @@ const BENEFITS: Record<string, string[]> = {
 const PROMISE: Record<string, (count: number) => string> = {
   "chatgpt-from-zero": (count) => `לומדים להשתמש ב־ChatGPT ולחסוך שעות עבודה בשבוע. מאפס, בעברית, ${count} שיעורים קצרים`,
   "ai-for-business": (count) => `לומדים להכניס AI לעסק ולחסוך שעות על פניות ומעקב. בעברית, ${count} שיעורים קצרים`,
-  "ai-agents": (count) => `לומדים לבנות סוכן שכותב טיוטה ועוצר לפני שליחה. בעברית, ${count} שיעורים קצרים`,
+  "ai-agents": (count) => `סוכן AI שקורא פניות בוואטסאפ, ממיין ופותח משימה, ואתם מאשרים. ${count} שיעורים קצרים בעברית`,
   "ai-images": (count) => `לומדים לייצר תמונות לעסק בלי מעצב בכל פוסט. בעברית, ${count} שיעורים קצרים`,
   "ai-video": (count) => `לומדים להפיק סרטון עסקי קצר בלי צוות הפקה. בעברית, ${count} שיעורים קצרים`,
   "vibe-coding": (count) => `לומדים לבנות דף או כלי קטן עם AI, ולבדוק לפני פרסום. בעברית, ${count} שיעורים קצרים`,
@@ -52,6 +57,17 @@ export function salesPromise(slug: string): string {
 export function salesBenefits(slug: string): string[] {
   return BENEFITS[slug] || [];
 }
+
+export const AGENTS_CONTROL = "שליטה מלאה, שום דבר לא יוצא בלי אישור שלך";
+
+export const AGENTS_MODULES: { slug: string; title: string; summary: string }[] = [
+  { slug: "agent", title: "פנייה אחת, תמונה ברורה", summary: "רואים איך פנייה בוואטסאפ הופכת למיון, לטיוטה ולמשימה." },
+  { slug: "tools", title: "רק מה שהסוכן רשאי לעשות", summary: "שתי פעולות: לקרוא את הפנייה ולפתוח משימה." },
+  { slug: "flow", title: "אותו סדר בכל פנייה", summary: "הסוכן עובד על הפנייה הזו, לא על כל מה שנאמר אתמול." },
+  { slug: "tests", title: "בדיקה לפני שנוגעים בלקוח", summary: "חמישה מקרים קבועים, כולל הודעה חסרה או בקשה חריגה." },
+  { slug: "human", title: "חבילה מוכנה אליך", summary: "מקבלים את המיון, את הטיוטה ואת המשימה, ומחליטים איך להמשיך." },
+  { slug: "ship", title: "התחלה קטנה", summary: "קודם בודקים בלי פעולה, אחר כך על ערוץ אחד, ורק אחרי מדגם מרחיבים." },
+];
 
 export function marketLine(priceIls: number): string {
   return `קורסים כאלה נמכרים באלפי שקלים, אצלנו ₪${priceIls}`;
