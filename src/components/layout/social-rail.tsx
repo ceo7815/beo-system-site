@@ -4,6 +4,7 @@ import type { JSX } from "react";
 import { site } from "@/lib/site";
 import { AccessMark } from "@/components/layout/a11y-widget";
 import { useA11y } from "@/components/providers/a11y-provider";
+import { usePathname } from "next/navigation";
 import { useI18n } from "@/components/providers/i18n-provider";
 
 const tiktokPath =
@@ -79,7 +80,8 @@ const links: {
 export function SocialRail() {
   const { lang } = useI18n();
   const { open, setOpen } = useA11y();
-  const a11yLabel = lang === "he" ? "תפריט נגישות" : "Accessibility menu";
+  const arabic = (usePathname() || "").startsWith("/academy/ar");
+  const a11yLabel = arabic ? "إمكانية الوصول" : lang === "he" ? "תפריט נגישות" : "Accessibility menu";
 
   return (
     <nav className="social-rail pointer-events-auto" aria-label="Social">

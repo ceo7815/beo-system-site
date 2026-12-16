@@ -7,8 +7,7 @@ import { coverUrlFor } from "@/lib/academy/cover";
 import { AR_AGENTS } from "@/lib/academy/ar/copy";
 import { AR_AI_AGENTS_PRICE_AED, arPriceLabel } from "@/lib/academy/ar/pricing";
 import { site } from "@/lib/site";
-import { arWhatsAppHref, arWhatsAppLabel } from "@/lib/academy/ar/contact";
-import { ArPolicyMark } from "@/components/academy/ar/policy";
+import { ArPolicyMark, ArWhatsAppLink } from "@/components/academy/ar/policy";
 
 export function ArCheckout() {
   const [name, setName] = useState("");
@@ -16,12 +15,20 @@ export function ArCheckout() {
   const [phone, setPhone] = useState("");
   const [message, setMessage] = useState("");
   const [agreed, setAgreed] = useState(false);
+  const [fields, setFields] = useState<{ name?: string; email?: string; phone?: string }>({});
   const price = AR_AI_AGENTS_PRICE_AED;
   const cover = coverUrlFor("ai-agents");
 
   async function pay(event: React.FormEvent) {
     event.preventDefault();
     setMessage("");
+    const next: { name?: string; email?: string; phone?: string } = {};
+    if (name.trim().length < 2) next.name = "اكتبوا الاسم الكامل";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) next.email = "البريد غير صالح";
+    const digits = phone.replace(/\D/g, "");
+    if (digits.length < 9 || digits.length > 15) next.phone = "الرقم غير صالح";
+    setFields(next);
+    if (Object.keys(next).length) return;
     if (!agreed) {
       setMessage(AR_AGENTS.payPending);
       return;
@@ -59,37 +66,43 @@ export function ArCheckout() {
       <section className="order-1 lg:order-2">
       <article className="academy-card">
         <CourseCover src={cover} alt={AR_AGENTS.headline} />
-        <h2 className="text-2xl font-semibold">{AR_AGENTS.headline}</h2>
+        <h2 className="text-2xl font-semibold leading-tight">{AR_AGENTS.headline}</h2>
         <p className="mt-2 leading-7">{AR_AGENTS.subline}</p>
         <p className="mt-2 text-sm text-muted">{AR_AGENTS.lessonsMeta}</p>
-        <p className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className="text-4xl font-semibold">{arPriceLabel(price)}</span>
-          <span className="text-sm leading-6 text-muted">{AR_AGENTS.priceVat}</span>
-        </p>
+        <p className="mt-4 text-4xl font-semibold">{arPriceLabel(price)}</p>
+        <p className="mt-1 text-xs leading-5 text-muted">{AR_AGENTS.priceVat}</p>
         <p className="mt-2 font-semibold">{AR_AGENTS.accessLine}</p>
         <ArPolicyMark />
-        <p className="mt-3 text-sm leading-6">{AR_AGENTS.sellerLine}. {site.email}. <a href={arWhatsAppHref()} dir="ltr">{arWhatsAppLabel()}</a></p>
+        <p className="mt-3 text-sm leading-6">{AR_AGENTS.sellerLine}. {site.email}. <ArWhatsAppLink /></p>
       </article>
       </section>
       <section className="order-2 lg:order-1">
         <p className="text-sm text-muted">{AR_AGENTS.steps}</p>
-        <h1 className="mt-2 text-3xl font-semibold">{AR_AGENTS.checkoutTitle}</h1>
-        <ul className="mt-4 space-y-2">
-          {AR_AGENTS.checklist.map((item) => <li key={item}>{item}</li>)}
+        <h1 className="mt-2 text-3xl font-semibold leading-tight">{AR_AGENTS.checkoutTitle}</h1>
+        <ul className="mt-5 space-y-2">
+          {AR_AGENTS.checklist.map((item) => (
+            <li key={item} className="flex items-start gap-2 leading-7">
+              <span aria-hidden className="mt-1 text-brand">✓</span>
+              <span>{item}</span>
+            </li>
+          ))}
         </ul>
         <form className="academy-card mt-5 space-y-3" onSubmit={pay}>
           <label className="block text-sm font-semibold">
             {AR_AGENTS.name}
-            <input required minLength={2} value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full rounded-2xl border border-line px-4 py-3 font-normal" />
+            <input name="name" autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full rounded-2xl border border-line px-4 py-3 font-normal" />
+            {fields.name ? <span className="mt-1 block font-normal text-red-700">{fields.name}</span> : null}
           </label>
           <label className="block text-sm font-semibold">
             {AR_AGENTS.email}
-            <input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} className="mt-1 w-full rounded-2xl border border-line px-4 py-3 font-normal" dir="ltr" />
+            <input name="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} className="mt-1 w-full rounded-2xl border border-line px-4 py-3 font-normal" dir="ltr" />
+            {fields.email ? <span className="mt-1 block font-normal text-red-700">{fields.email}</span> : null}
           </label>
           <label className="block text-sm font-semibold">
             {AR_AGENTS.phone}
-            <input required type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full rounded-2xl border border-line px-4 py-3 font-normal" dir="ltr" />
-            <span className="mt-1 block text-xs font-normal text-muted">{AR_AGENTS.phoneHint}</span>
+            <input name="phone" type="tel" autoComplete="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full rounded-2xl border border-line px-4 py-3 font-normal" dir="ltr" />
+            <span className="mt-1 block font-normal text-xs text-muted">{AR_AGENTS.phoneHint}</span>
+            {fields.phone ? <span className="mt-1 block font-normal text-red-700">{fields.phone}</span> : null}
           </label>
           <ArPolicyMark />
           <p className="text-sm leading-7">{AR_AGENTS.payConsent}</p>
@@ -100,16 +113,35 @@ export function ArCheckout() {
               <Link href="/academy/ar/legal/terms">{AR_AGENTS.termsTitle}</Link>
             </span>
           </label>
-          {message ? <p className="text-sm leading-6">{message}</p> : null}
+          {message ? (
+            <div className="academy-alert" role="alert">
+              <p>{message}</p>
+            </div>
+          ) : null}
           <button className="academy-btn w-full text-lg" type="submit" disabled={!agreed}>
-            {`${AR_AGENTS.pay} ${arPriceLabel(price)}`}
+            {`${AR_AGENTS.pay} · ${arPriceLabel(price)}`}
           </button>
-          <p className="text-xs leading-5 text-muted">{AR_AGENTS.trust}</p>
-          <p className="text-xs leading-5 text-muted">{AR_AGENTS.sellerLine}. {site.email}. <a href={arWhatsAppHref()} dir="ltr">{arWhatsAppLabel()}</a></p>
-          <p className="text-xs">
+          <p className="text-xs leading-5 text-muted">🔒 {AR_AGENTS.trust}</p>
+          <p className="text-xs leading-5 text-muted">{AR_AGENTS.cancelPolicy} {AR_AGENTS.sellerLine}. <ArWhatsAppLink /></p>
+          <p className="text-xs leading-5">
             <Link href="/academy/ar/legal/terms">{AR_AGENTS.termsTitle}</Link>
+            {" · "}
+            <Link href="/academy/ar/legal/privacy">{AR_AGENTS.privacyTitle}</Link>
           </p>
         </form>
+        <section className="mt-6 space-y-2">
+          {[
+            ["متى يُفتح الوصول؟", "فور تأكيد الدفع. تدخلون الدرس الأول من الصفحة التالية."],
+            ["كيف يُسترد المبلغ؟", `${AR_AGENTS.cancelPolicy} للكتابة: ${site.email}.`],
+            ["كيف يتم التحصيل؟", "يُحصَّل المبلغ بالدرهم الإماراتي عبر Ziina. السعر المعروض 519 د.إ، والسعر شامل ضريبة القيمة المضافة."],
+          ].map(([q, a]) => (
+            <details key={q} className="academy-card">
+              <summary className="cursor-pointer font-semibold">{q}</summary>
+              <p className="mt-2 leading-7 text-muted">{a}</p>
+            </details>
+          ))}
+          <p className="text-sm text-muted">تحتاجون مساعدة؟ {site.email}</p>
+        </section>
       </section>
     </main>
   );

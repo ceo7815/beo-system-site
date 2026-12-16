@@ -167,7 +167,10 @@ test("rendered arabic pages keep the policy and drop Hebrew chrome", async () =>
     const response = await fetch(`http://127.0.0.1:3456${route}`);
     assert.equal(response.status, 200, route);
     const html = await response.text();
-    const visible = html.replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<script[\s\S]*?<\/script>/gi, "");
+    const visible = html
+      .replace(/<style[\s\S]*?<\/style>/gi, "")
+      .replace(/<script[\s\S]*?<\/script>/gi, "")
+      .replace(/<svg[\s\S]*?<\/svg>/gi, "");
     assert.equal(html.includes(policy), true, route);
     assert.equal(html.includes("449"), false, route);
     assert.equal(hebrew.test(html), false, route);

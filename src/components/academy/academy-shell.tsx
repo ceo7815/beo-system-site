@@ -11,7 +11,7 @@ export function AcademyShell({ children }: { children: ReactNode }) {
     <div className="academy-root">
       <MetaPixel />
       {arabic ? null : <AcademyConsent />}
-      {arabic ? children : <AcademyFrame>{children}</AcademyFrame>}
+      <AcademyFrame>{children}</AcademyFrame>
     </div>
   );
 }

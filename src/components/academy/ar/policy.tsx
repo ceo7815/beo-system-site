@@ -1,4 +1,14 @@
 import { AR_AGENTS } from "@/lib/academy/ar/copy";
+import { arWhatsAppHref } from "@/lib/academy/ar/contact";
+import { site } from "@/lib/site";
+
+export function ArWhatsAppLink() {
+  return (
+    <a href={arWhatsAppHref()}>
+      واتساب <bdi dir="ltr">{site.phone}</bdi>
+    </a>
+  );
+}
 
 function Shield() {
   return (

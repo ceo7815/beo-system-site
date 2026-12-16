@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import { ArThanks } from "@/components/academy/ar/thanks";
-import { AR_AGENTS } from "@/lib/academy/ar/copy";
+import { ThankYouScreen } from "@/components/academy/thank-you-screen";
 
-export const metadata: Metadata = { title: AR_AGENTS.thanksTitle, robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "تم فتح الوصول", robots: { index: false, follow: false } };
 
 export default function ArabicThankYouPage() {
-  return <ArThanks />;
+  return <ThankYouScreen locale="ar" />;
 }

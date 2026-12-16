@@ -21,7 +21,8 @@ type Paid = {
   upsell: Upsell | null;
 };
 
-export function ThankYouScreen() {
+export function ThankYouScreen({ locale = "he" }: { locale?: "he" | "ar" }) {
+  const arabic = locale === "ar";
   const [order, setOrder] = useState<Paid | null>(null);
   const [error, setError] = useState("");
 
@@ -71,20 +72,20 @@ export function ThankYouScreen() {
   if (!order || order.status !== "paid") {
     return (
       <main className="academy-checkout mx-auto max-w-md">
-        <h1 className="text-3xl font-semibold">התשלום עדיין לא אושר</h1>
-        <p className="mt-3 leading-7">{error || "אם החיוב הושלם, רעננו את העמוד בעוד רגע."}</p>
+        <h1 className="text-3xl font-semibold">{arabic ? "لم يُؤكد الدفع بعد" : "התשלום עדיין לא אושר"}</h1>
+        <p className="mt-3 leading-7">{arabic ? "إذا اكتمل الدفع، حدّثوا الصفحة بعد لحظة." : error || "אם החיוב הושלם, רעננו את העמוד בעוד רגע."}</p>
       </main>
     );
   }
 
   return (
     <main className="academy-checkout mx-auto max-w-md">
-      <h1 className="text-3xl font-semibold">הגישה נפתחה</h1>
-      <p className="mt-3 text-lg">{order.title}</p>
+      <h1 className="text-3xl font-semibold">{arabic ? "تم فتح الوصول" : "הגישה נפתחה"}</h1>
+      <p className="mt-3 text-lg">{arabic ? "وكيل واتساب" : order.title}</p>
       <p className="mt-2 text-muted">
-        {order.courseSlug === "payment-test" ? `${ils(order.totalIls)}. לא נפתח קורס.` : `${ils(order.totalIls)}. הגישה פתוחה ל 12 חודשים.`}
+        {arabic ? "519 د.إ. السعر شامل ضريبة القيمة المضافة. الوصول مفتوح 12 شهراً." : order.courseSlug === "payment-test" ? `${ils(order.totalIls)}. לא נפתח קורס.` : `${ils(order.totalIls)}. הגישה פתוחה ל 12 חודשים.`}
       </p>
-      {order.courseSlug === "payment-test" || !order.upsell ? null : (
+      {arabic || order.courseSlug === "payment-test" || !order.upsell ? null : (
         <section className="academy-card mt-6">
           <h2 className="text-xl font-semibold">הצעד הבא: {order.upsell.title}</h2>
           <p className="mt-2 text-2xl font-semibold">
@@ -100,8 +101,8 @@ export function ThankYouScreen() {
         </section>
       )}
       {order.courseSlug === "payment-test" ? null : (
-        <Link className="academy-btn mt-6 w-full" href={order.courseSlug ? `/academy/learn/${order.courseSlug}` : "/academy/account"}>
-          מתחילים ללמוד
+        <Link className="academy-btn mt-6 w-full" href={arabic ? "/academy/ar/learn/ai-agents" : order.courseSlug ? `/academy/learn/${order.courseSlug}` : "/academy/account"}>
+          {arabic ? "ابدأ التعلم" : "מתחילים ללמוד"}
         </Link>
       )}
     </main>

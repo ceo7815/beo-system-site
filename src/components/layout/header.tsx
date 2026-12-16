@@ -12,7 +12,7 @@ import { HudMenu } from "@/components/layout/hud-menu";
 import { ScrollProgress } from "@/components/layout/scroll-progress";
 
 export function Header() {
-  if ((usePathname() || "").startsWith("/academy/ar")) return null;
+  const arabic = (usePathname() || "").startsWith("/academy/ar");
   return (
     <>
       <div className="pointer-events-none fixed inset-0 z-50">
@@ -21,11 +21,11 @@ export function Header() {
           <Link
             href="/"
             prefetch={false}
-            aria-label={`${site.nameEn} — ${site.nameHe}`}
+            aria-label={arabic ? site.nameEn : `${site.nameEn} — ${site.nameHe}`}
             className="hud-logo pointer-events-auto shrink-0"
           >
             <LogoMark
-              alt={`${site.nameEn} — ${site.nameHe}`}
+              alt={arabic ? site.nameEn : `${site.nameEn} — ${site.nameHe}`}
               sizes={LOGO_HEADER_SIZES}
               width={320}
               height={320}
@@ -34,7 +34,7 @@ export function Header() {
             />
           </Link>
           <div className="hud-slate pointer-events-auto">
-            <TalkButton />
+            <TalkButton label={arabic ? "واتساب" : undefined} href={arabic ? "https://wa.me/33632519053" : undefined} />
             <LangToggle />
             <HudMenu />
           </div>

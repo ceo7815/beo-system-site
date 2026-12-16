@@ -216,8 +216,8 @@ body:has(.academy-checkout) .academy-frame {
 body:has(.academy-ar) .academy-consent,
 body:has(.academy-ar) .site-footer,
 body:has(.academy-ar) .cookie-bar,
-body:has(.academy-ar) .hud-chrome,
-body:has(.academy-ar) .hud-logo {
+body:has(.academy-ar) .a11y-dock,
+body:has(.academy-ar) .a11y-skip {
   display: none !important;
 }
 

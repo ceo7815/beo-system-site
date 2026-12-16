@@ -32,18 +32,19 @@ export function AuthLinks() {
       .catch(() => setUser(null));
   }, [pathname]);
   if (user === undefined) return <span className="academy-skel inline-block h-4 w-24" />;
+  const arabic = (pathname || "").startsWith("/academy/ar");
   if (!user) {
     return (
       <>
-        <Link href="/academy/login">כניסה</Link>
-        <Link href="/academy/signup">הרשמה</Link>
+        <Link href={arabic ? "/academy/ar/login" : "/academy/login"}>{arabic ? "دخول" : "כניסה"}</Link>
+        {arabic ? null : <Link href="/academy/signup">הרשמה</Link>}
       </>
     );
   }
   return (
     <>
-      <Link href="/academy/account">האזור האישי</Link>
-      {user.role === "admin" ? <Link href="/academy/admin">ניהול</Link> : null}
+      <Link href={arabic ? "/academy/ar/account" : "/academy/account"}>{arabic ? "دوراتي" : "האזור האישי"}</Link>
+      {user.role === "admin" && !arabic ? <Link href="/academy/admin">ניהול</Link> : null}
     </>
   );
 }
