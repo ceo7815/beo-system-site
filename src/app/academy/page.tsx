@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { JsonLd } from "@/components/seo/json-ld";
 import { LivePrice } from "@/components/academy/client";
+import { BundleCover, CourseCover } from "@/components/academy/cover";
+import { coverAlt } from "@/lib/academy/cover";
 import { courses, toPublicCourse } from "@/lib/academy/content";
 import { defaultBundles } from "@/lib/academy/defaults";
 import { pageMetadata, breadcrumbJsonLd } from "@/lib/seo";
@@ -51,6 +53,7 @@ export default function AcademyHomePage() {
         <div className="mt-6 grid gap-4 md:grid-cols-2">
           {cards.map((course, index) => (
             <article key={course.slug} className="academy-card flex flex-col">
+              <CourseCover src={course.coverUrl} alt={coverAlt(course.title)} />
               <p className="text-sm text-brand-hot">
                 {String(index + 1).padStart(2, "0")} · {course.level}
               </p>
@@ -75,6 +78,12 @@ export default function AcademyHomePage() {
         <div className="mt-6 grid gap-4 lg:grid-cols-3">
           {defaultBundles.map((bundle) => (
             <article key={bundle.slug} className="academy-card">
+              <BundleCover
+                covers={bundle.courseSlugs.flatMap((slug) => {
+                  const course = cards.find((item) => item.slug === slug);
+                  return course ? [{ slug: course.slug, title: course.title, coverUrl: course.coverUrl }] : [];
+                })}
+              />
               <h3 className="text-xl font-semibold">{bundle.title}</h3>
               <p className="mt-3 text-muted leading-7">{bundle.description}</p>
               <p className="mt-4 text-2xl font-semibold">{formatIls(bundle.priceIls)}</p>

@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Blocks } from "@/components/academy/parts";
 import { ChargeNote, LivePrice, TrackView } from "@/components/academy/client";
+import { CourseCover } from "@/components/academy/cover";
+import { coverAlt } from "@/lib/academy/cover";
 import { InstructorCard } from "@/components/academy/instructor-card";
 import { PreviewLeadForm, StickyBuy } from "@/components/academy/sales-widgets";
 import { courses, getCourse, toPublicCourse } from "@/lib/academy/content";
@@ -67,6 +69,7 @@ export default async function CourseSalesPage({ params }: { params: Promise<{ sl
         }}
       />
       <section>
+        <CourseCover src={pub.coverUrl} alt={coverAlt(course.title)} />
         <p className="academy-kicker">{pub.level}</p>
         <h1 className="mt-3 text-4xl font-semibold leading-tight md:text-5xl">{course.title}</h1>
         <p className="mt-4 max-w-2xl text-lg leading-8">{course.subtitle}</p>

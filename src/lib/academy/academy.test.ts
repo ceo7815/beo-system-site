@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { canReadLesson, presentLesson, progressSummary } from "./access";
+import { coverUrlFor } from "./cover";
 import { courses } from "./content";
 import { buildQuote, createPendingOrder } from "./commerce";
 import { gradeQuiz } from "./grade";
@@ -19,6 +20,23 @@ function cookieFrom(response: Response): string {
   const raw = response.headers.get("set-cookie") || "";
   return raw.split(";")[0] || "";
 }
+
+test("course cover urls use the video host", () => {
+  const previous = process.env.ACADEMY_VIDEO_BASE_URL;
+  delete process.env.ACADEMY_VIDEO_BASE_URL;
+  assert.equal(
+    coverUrlFor("chatgpt-from-zero"),
+    "https://pub-10424f85937e411287a26bff5d2366e5.r2.dev/covers/chatgpt-from-zero.webp",
+  );
+  assert.equal(
+    coverUrlFor("vibe-coding"),
+    "https://pub-10424f85937e411287a26bff5d2366e5.r2.dev/covers/vibe-coding.webp",
+  );
+  process.env.ACADEMY_VIDEO_BASE_URL = "https://cdn.example.com/";
+  assert.equal(coverUrlFor("ai-agents"), "https://cdn.example.com/covers/ai-agents.webp");
+  if (previous === undefined) delete process.env.ACADEMY_VIDEO_BASE_URL;
+  else process.env.ACADEMY_VIDEO_BASE_URL = previous;
+});
 
 test("coupons, bundles, and totals", () => {
   const coupon: Coupon = {

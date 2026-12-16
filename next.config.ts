@@ -10,7 +10,12 @@ const academyServer = process.env.ACADEMY_SERVER === "1";
 
 const nextConfig: NextConfig = {
   ...(academyServer ? {} : { output: "export" as const }),
-  images: { unoptimized: true },
+  images: {
+    unoptimized: true,
+    remotePatterns: [
+      { protocol: "https", hostname: "**.r2.dev", pathname: "/covers/**" },
+    ],
+  },
   pageExtensions: academyServer
     ? ["tsx", "ts", "jsx", "js", "academy.tsx", "academy.ts"]
     : ["tsx", "ts", "jsx", "js"],
