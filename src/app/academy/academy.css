@@ -10,11 +10,16 @@ body:has(.academy-root) nextjs-portal {
   display: none !important;
 }
 
+/* The site logo is a fixed, drifting badge. On academy pages it covers the
+   course cards. Hide it at every width. A smaller mark lives in the academy nav. */
+body:has(.academy-root) .hud-logo {
+  display: none !important;
+}
+
 /* The site header, social rail, and contact button are fixed on every page.
    On academy phones they cover the lesson. Hide them only while an academy
    page is on screen, and only below the tablet breakpoint. */
 @media (max-width: 767.98px) {
-  body:has(.academy-root) .hud-logo,
   body:has(.academy-root) .hud-slate,
   body:has(.academy-root) .social-rail,
   body:has(.academy-root) .a11y-dock,
@@ -27,14 +32,14 @@ body:has(.academy-root) nextjs-portal {
   .academy-frame {
     margin-inline: auto;
     width: min(1120px, calc(100% - 5rem));
-    padding-top: 13rem;
+    padding-top: 6.25rem;
     padding-bottom: 6rem;
   }
 }
 
 @media (min-width: 1024px) {
   .academy-frame {
-    padding-top: 18.5rem;
+    padding-top: 6.5rem;
   }
 }
 
@@ -46,6 +51,24 @@ body:has(.academy-root) nextjs-portal {
   margin-bottom: 1.75rem;
   color: var(--muted);
   font-size: 0.95rem;
+}
+
+.academy-mark {
+  display: inline-flex;
+  line-height: 0;
+}
+
+.academy-mark img {
+  width: 2.75rem;
+  height: 2.75rem;
+  object-fit: contain;
+}
+
+@media (min-width: 768px) {
+  .academy-mark img {
+    width: 3.25rem;
+    height: 3.25rem;
+  }
 }
 
 .academy-nav a[aria-current="page"],
@@ -184,6 +207,34 @@ body:has(.academy-root) nextjs-portal {
   }
 
   .academy-sales {
-    padding-bottom: 5.5rem;
+    padding-bottom: 11rem;
   }
+
+  .academy-consent {
+    bottom: 5.75rem;
+  }
+}
+
+.academy-foot {
+  margin-top: 4rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.academy-consent {
+  position: fixed;
+  z-index: 60;
+  inset-inline: 1rem;
+  bottom: 1rem;
+  max-width: 36rem;
+  margin-inline: auto;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+  background: rgba(6, 4, 10, 0.96);
+}
+
+.academy-frame {
+  padding-bottom: 8rem;
 }

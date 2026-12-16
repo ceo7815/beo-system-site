@@ -83,9 +83,14 @@ test("quiz grading and locked lesson payload", () => {
   assert.equal(locked.videoStatus, "pending");
   assert.equal(locked.videoUrl, "");
   assert.equal("narrationScript" in locked, false);
-  const open = presentLesson(courses[0].modules[0].lessons[0], courses[0].slug, false);
+  const preview = courses[0].modules[0].lessons[0];
+  const open = presentLesson(preview, courses[0].slug, false);
   assert.equal(open.locked, false);
   assert.ok(open.blocks.length > 0);
+  assert.equal(open.videoStatus, "ready");
+  assert.match(open.videoUrl, new RegExp(`/course-1/${preview.slug}\\.mp4$`));
+  assert.match(open.captionsUrl, new RegExp(`/course-1/${preview.slug}\\.vtt$`));
+  assert.equal(open.videoUrl.includes("pub-10424f85937e411287a26bff5d2366e5"), true);
   assert.equal(canReadLesson(lesson, false), false);
   assert.equal(canReadLesson(lesson, true), true);
 });

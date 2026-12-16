@@ -3,12 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Blocks } from "@/components/academy/parts";
-import { LivePrice, TrackView } from "@/components/academy/client";
+import { ChargeNote, LivePrice, TrackView } from "@/components/academy/client";
 import { InstructorCard } from "@/components/academy/instructor-card";
 import { PreviewLeadForm, StickyBuy } from "@/components/academy/sales-widgets";
 import { courses, getCourse, toPublicCourse } from "@/lib/academy/content";
 import { defaultSettings } from "@/lib/academy/defaults";
-import { defaultMaxInstallments, formatInstallmentPlan, planInstallments } from "@/lib/academy/installments";
+import { lessonMedia } from "@/lib/academy/video";
 import { breadcrumbJsonLd, pageMetadata } from "@/lib/seo";
 import { absUrl, site } from "@/lib/site";
 
@@ -42,9 +42,8 @@ export default async function CourseSalesPage({ params }: { params: Promise<{ sl
   const pub = toPublicCourse(course);
   const previews = course.modules.flatMap((module) => module.lessons).filter((lesson) => lesson.preview);
   const first = previews[0];
-  const plan = planInstallments(pub.priceIls, defaultMaxInstallments(pub.priceIls));
-  const planLabel = formatInstallmentPlan(plan);
   const buy = `/academy/checkout?course=${course.slug}`;
+  const previewMedia = first ? lessonMedia(course.slug, first.slug) : null;
 
   return (
     <main className="academy-sales">
@@ -72,7 +71,8 @@ export default async function CourseSalesPage({ params }: { params: Promise<{ sl
         <h1 className="mt-3 text-4xl font-semibold leading-tight md:text-5xl">{course.title}</h1>
         <p className="mt-4 max-w-2xl text-lg leading-8">{course.subtitle}</p>
         <LivePrice slug={course.slug} priceIls={pub.priceIls} compareAtIls={pub.compareAtIls} size="lg" />
-        <p className="mt-2 text-brand-hot">{planLabel}</p>
+        <ChargeNote slug={course.slug} priceIls={pub.priceIls} />
+        <p className="mt-2 text-sm text-muted">תשלום אחד בדף של Ziina. Apple Pay מופיע שם.</p>
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
           <Link className="academy-btn" href={buy}>לרכישה</Link>
           <a className="academy-btn secondary" href="#preview">שיעור פתוח</a>
@@ -125,7 +125,13 @@ export default async function CourseSalesPage({ params }: { params: Promise<{ sl
           <article className="academy-card mt-6">
             <h3 className="text-2xl font-semibold">{first.title}</h3>
             <div className="academy-video mt-4">
-              <p className="max-w-md leading-7">הסרטון לשיעור הזה עדיין לא זמין. השיעור הכתוב הוא החומר.</p>
+              {previewMedia ? (
+                <video className="h-full w-full" controls preload="metadata" crossOrigin="anonymous" src={previewMedia.videoUrl}>
+                  <track kind="subtitles" srcLang="he" label="עברית" src={previewMedia.captionsUrl} default />
+                </video>
+              ) : (
+                <p className="max-w-md leading-7">הסרטון לשיעור הזה עדיין לא זמין. השיעור הכתוב הוא החומר.</p>
+              )}
             </div>
             <div className="mt-6">
               <Blocks blocks={first.blocks} />
@@ -134,7 +140,7 @@ export default async function CourseSalesPage({ params }: { params: Promise<{ sl
         ) : null}
       </section>
 
-      <InstructorCard fallback={defaultSettings} />
+      <InstructorCard />
 
       <section className="academy-card mt-12">
         <h2 className="text-2xl font-semibold">14 יום</h2>
@@ -149,8 +155,9 @@ export default async function CourseSalesPage({ params }: { params: Promise<{ sl
         <div className="mt-4 space-y-3">
           {[
             ["האם יש סרטונים?", "רק אחרי שהם מופקים. עד אז כל שיעור כתוב, והנגן אומר שהסרטון עדיין לא זמין."],
-            ["איך משלמים?", `${planLabel}. אפשר גם תשלום אחד.`],
-            ["מה קורה אחרי 14 יום?", "אפשר לבקש החזר לפי מדיניות הביטול. הפרטים בעמוד ההחזר."],
+            ["איך משלמים?", "המחיר בשקלים. החיוב בדירהם, בתשלום אחד, בדף של Ziina. Apple Pay מופיע בדף הזה."],
+            ["לכמה זמן הגישה?", "ל 12 חודשים מיום הרכישה."],
+            ["מה קורה אחרי 14 יום?", "אחרי 14 יום מיום הרכישה אין החזר, למעט תקלה או זכות לפי דין. הפרטים בעמוד ההחזר."],
           ].map(([q, a]) => (
             <details key={q} className="academy-card">
               <summary className="cursor-pointer font-semibold">{q}</summary>
@@ -164,7 +171,7 @@ export default async function CourseSalesPage({ params }: { params: Promise<{ sl
         <h2 className="text-2xl font-semibold">{course.finalProject.title}</h2>
         <p className="mt-3 leading-8">{course.finalProject.brief}</p>
       </section>
-      <StickyBuy href={buy} priceIls={pub.priceIls} plan={planLabel} />
+      <StickyBuy href={buy} priceIls={pub.priceIls} plan="תשלום אחד" />
     </main>
   );
 }

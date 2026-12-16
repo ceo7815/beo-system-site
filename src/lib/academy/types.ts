@@ -59,6 +59,8 @@ export type AcademyCourse = {
   priceIls: number;
   compareAtIls: number | null;
   level: string;
+  /** WebP cover. Empty until a URL is set in the course or in ACADEMY_COVER_URLS. */
+  coverUrl?: string;
   modules: ModuleContent[];
   finalProject: {
     title: string;
@@ -74,8 +76,13 @@ export type User = {
   id: string;
   email: string;
   name: string;
+  phone: string;
   passwordHash: string;
   role: Role;
+  /** Rotated when a one-time sign-in link is used. */
+  loginNonce: string;
+  /** Rotated when a one-time set-password link is used. */
+  passwordNonce: string;
   createdAt: string;
 };
 
@@ -117,7 +124,7 @@ export type OrderItem = {
 };
 
 export type OrderStatus = "pending" | "paid" | "failed" | "canceled";
-export type PaymentProviderId = "test" | "cardcom" | "stripe";
+export type PaymentProviderId = "test" | "cardcom" | "stripe" | "ziina";
 
 export type Order = {
   id: string;
@@ -141,6 +148,18 @@ export type Order = {
   marketingOptIn: boolean;
   invoiceUrl: string | null;
   invoiceProvider: string | null;
+  metaConsent: boolean;
+  chargeFils: number | null;
+  chargeCurrency: "AED" | null;
+  phone: string;
+  utmSource: string;
+  utmMedium: string;
+  utmCampaign: string;
+  utmContent: string;
+  utmTerm: string;
+  fbclid: string;
+  fbp: string;
+  fbc: string;
   createdAt: string;
   paidAt: string | null;
 };
@@ -150,6 +169,18 @@ export type Entitlement = {
   courseSlug: string;
   orderId: string;
   grantedAt: string;
+  /** ISO time when access ends. Missing rows use grantedAt plus 12 months. */
+  expiresAt?: string;
+};
+
+export type Cancellation = {
+  id: string;
+  userId: string;
+  orderId: string;
+  requestedAt: string;
+  status: "accepted" | "recorded";
+  refundBy: string | null;
+  note: string;
 };
 
 export type ProgressRow = {

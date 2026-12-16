@@ -352,11 +352,6 @@ function SettingsPanel({ onSaved }: { onSaved: () => void }) {
           "/academy/api/admin/settings",
           {
             guaranteeText: String(form.get("guaranteeText") || ""),
-            instructorName: String(form.get("instructorName") || ""),
-            instructorRole: String(form.get("instructorRole") || ""),
-            instructorPhoto: String(form.get("instructorPhoto") || ""),
-            instructorBio: String(form.get("instructorBio") || ""),
-            instructorIsPlaceholder: form.get("instructorIsPlaceholder") === "on",
           },
           "PUT",
         );
@@ -367,26 +362,7 @@ function SettingsPanel({ onSaved }: { onSaved: () => void }) {
         <span className="text-sm text-muted">טקסט ההבטחה</span>
         <textarea name="guaranteeText" defaultValue={settings.guaranteeText} className="mt-1 min-h-24 w-full rounded-2xl border border-line bg-transparent px-3 py-2" />
       </label>
-      <label>
-        <span className="text-sm text-muted">שם המרצה</span>
-        <input name="instructorName" defaultValue={settings.instructorName} className="mt-1 w-full rounded-2xl border border-line bg-transparent px-3 py-2" />
-      </label>
-      <label>
-        <span className="text-sm text-muted">תפקיד</span>
-        <input name="instructorRole" defaultValue={settings.instructorRole} className="mt-1 w-full rounded-2xl border border-line bg-transparent px-3 py-2" />
-      </label>
-      <label>
-        <span className="text-sm text-muted">כתובת תמונה</span>
-        <input name="instructorPhoto" defaultValue={settings.instructorPhoto} className="mt-1 w-full rounded-2xl border border-line bg-transparent px-3 py-2" dir="ltr" />
-      </label>
-      <label>
-        <span className="text-sm text-muted">ביוגרפיה</span>
-        <textarea name="instructorBio" defaultValue={settings.instructorBio} className="mt-1 min-h-24 w-full rounded-2xl border border-line bg-transparent px-3 py-2" />
-      </label>
-      <label className="flex items-center gap-2">
-        <input name="instructorIsPlaceholder" type="checkbox" defaultChecked={settings.instructorIsPlaceholder} />
-        זה עדיין טקסט זמני, לא אדם אמיתי
-      </label>
+      <p className="text-sm text-muted">הקורסים מוצגים תחת Beo Systems, בלי שם של אדם ובלי תמונה.</p>
       <button className="academy-btn w-fit" type="submit">שמירה</button>
     </form>
   );

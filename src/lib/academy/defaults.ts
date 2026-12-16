@@ -47,15 +47,17 @@ export const defaultCoupons: Omit<Coupon, "id" | "uses">[] = [
   },
 ];
 
+export const ACADEMY_SELLER = "Beo Systems L.L.C";
+export const ACADEMY_CONTACT_EMAIL = "ceo@beosystem.co.il";
+
 export const defaultSettings: AcademySettings = {
   guaranteeText:
-    "14 יום להחזר מלא מיום הרכישה. כותבים לנו לאימייל של האקדמיה ומציינים את מספר ההזמנה. ההחזר הוא הבטחה מסחרית של ביו סיסטם, בנוסף למה שקבוע בחוק.",
-  instructorName: "השם של המרצה יופיע כאן",
-  instructorRole: "ביו סיסטם",
+    "החזר מלא בתוך 14 יום מיום הרכישה, בלי דמי ביטול ובלי תלות בהתקדמות. מבטלים באזור האישי או בדוא״ל ceo@beosystem.co.il. ההחזר יועבר בתוך 14 יום מהבקשה.",
+  instructorName: "Beo Systems",
+  instructorRole: "Beo Systems",
   instructorPhoto: "",
-  instructorBio:
-    "זהו שדה שמור לביוגרפיה אמיתית. אין כאן תארים, ניסיון או מספרים. ביו סיסטם היא הישות שמלמדת את הקורס עד שיוזן כאן טקסט אמיתי.",
-  instructorIsPlaceholder: true,
+  instructorBio: "",
+  instructorIsPlaceholder: false,
 };
 
 export const DEV_ADMIN_EMAIL = "admin@beosystem.test";

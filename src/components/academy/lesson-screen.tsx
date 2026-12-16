@@ -183,7 +183,7 @@ export function LessonScreen({ courseSlug, lessonSlug }: { courseSlug: string; l
           <>
             <div className="academy-video mt-6">
               {data.lesson.videoStatus === "ready" ? (
-                <video className="h-full w-full" controls preload="none" src={data.lesson.videoUrl}>
+                <video className="h-full w-full" controls preload="metadata" crossOrigin="anonymous" src={data.lesson.videoUrl}>
                   {data.lesson.captionsUrl ? (
                     <track kind="subtitles" srcLang="he" label="עברית" src={data.lesson.captionsUrl} default />
                   ) : null}

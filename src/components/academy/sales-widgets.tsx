@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { api, ils } from "@/components/academy/client";
+import { PrivacyNotice } from "@/components/academy/privacy-notice";
 
 export function PreviewLeadForm({ courseSlug }: { courseSlug: string }) {
   const [email, setEmail] = useState("");
@@ -35,6 +36,7 @@ export function PreviewLeadForm({ courseSlug }: { courseSlug: string }) {
         לשיעור הפתוח
       </button>
       {message ? <p className="text-sm text-brand-hot sm:basis-full">{message}</p> : null}
+      <PrivacyNotice kind="preview" />
     </form>
   );
 }

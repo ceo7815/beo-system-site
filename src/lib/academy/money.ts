@@ -1,5 +1,9 @@
 import type { Bundle, Coupon, OrderItem, Quote } from "./types";
 
+export function aedChargeNote(amountIls: number): string {
+  return `החיוב מתבצע בדירהם (AED) לפי שער קבוע, בסכום של ${formatIls(amountIls)}.`;
+}
+
 export function formatIls(amount: number): string {
   return new Intl.NumberFormat("he-IL", {
     style: "currency",

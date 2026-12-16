@@ -1,16 +1,18 @@
 import { readSession, signSession, verifyPassword, hashPassword, dummyPasswordHash } from "./crypto";
 import { courses, getCourse, toPublicCourse } from "./content";
-import { findLesson, presentLesson, progressSummary, canReadLesson } from "./access";
+import { findLesson, presentLesson, progressSummary, canReadLesson, accessExpiry, entitlementActive, entitlementExpiry, REFUND_WINDOW_MS } from "./access";
 import { gradeQuiz, publicQuestions } from "./grade";
 import { buildQuote, createPendingOrder } from "./commerce";
-import { purchaseEmail, sendMail } from "./email";
+import { cancelEmail, purchaseEmail, sendMail } from "./email";
 import { canIssueCertificate, runOnboarding, scheduleOnboarding, verifyUnsubscribe } from "./engagement";
 import { issueInvoice } from "./invoice";
 import { defaultMaxInstallments, formatInstallmentPlan, planInstallments } from "./installments";
 import { sendMetaEvent } from "./meta";
 import {
+  fetchZiinaIntent,
   parseCardcomWebhook,
   parseStripeWebhook,
+  parseZiinaWebhook,
   paymentProvider,
   startCheckout,
   verifyTestSignature,
@@ -122,7 +124,14 @@ async function grantPaid(store: MemoryStore, orderId: string, providerRef: strin
     const user = await store.findUserById(result.order.userId);
     if (user) {
       const titles = result.order.items.map((item) => item.title);
-      const message = purchaseEmail({ name: user.name, titles, totalIls: result.order.totalIls });
+      const message = purchaseEmail({
+        name: user.name,
+        titles,
+        totalIls: result.order.totalIls,
+        orderId: result.order.id,
+        accessUntil: result.order.paidAt ? accessExpiry(result.order.paidAt) : "",
+        chargeInAed: result.order.provider === "ziina" || result.order.chargeCurrency === "AED",
+      });
       message.to = user.email;
       try {
         await sendMail(message);
@@ -130,33 +139,37 @@ async function grantPaid(store: MemoryStore, orderId: string, providerRef: strin
       } catch {
         /* access stays granted even if mail fails */
       }
-      try {
-        const invoice = await issueInvoice({
-          orderId: result.order.id,
-          totalIls: result.order.totalIls,
-          email: user.email,
-          name: user.name,
-          description: result.order.items.map((item) => item.title).join(", "),
-        });
-        if (!invoice.skipped) await store.setInvoice(result.order.id, invoice.provider, invoice.url);
-      } catch {
-        /* a missing receipt does not revoke access */
+      if ((process.env.ACADEMY_INVOICE_PROVIDER || "").trim()) {
+        try {
+          const invoice = await issueInvoice({
+            orderId: result.order.id,
+            totalIls: result.order.totalIls,
+            email: user.email,
+            name: user.name,
+            description: result.order.items.map((item) => item.title).join(", "),
+          });
+          if (!invoice.skipped) await store.setInvoice(result.order.id, invoice.provider, invoice.url);
+        } catch {
+          /* a missing receipt does not revoke access */
+        }
       }
     }
-    try {
-      await sendMetaEvent({
-        eventName: "Purchase",
-        eventId: result.order.eventId,
-        eventSourceUrl: new URL(request.url).origin + "/academy/checkout/return",
-        value: result.order.totalIls,
-        currency: "ILS",
-        contentIds: result.order.courseSlugs,
-        email: user?.email,
-        clientIp: request.headers.get("x-forwarded-for"),
-        userAgent: request.headers.get("user-agent"),
-      });
-    } catch {
-      /* tracking must not block access */
+    if (result.order.metaConsent) {
+      try {
+        await sendMetaEvent({
+          eventName: "Purchase",
+          eventId: result.order.eventId,
+          eventSourceUrl: new URL(request.url).origin + "/academy/checkout/return",
+          value: result.order.totalIls,
+          currency: "ILS",
+          contentIds: result.order.courseSlugs,
+          email: user?.email,
+          clientIp: request.headers.get("x-forwarded-for"),
+          userAgent: request.headers.get("user-agent"),
+        });
+      } catch {
+        /* tracking must not block access */
+      }
     }
   }
   return result;
@@ -248,6 +261,8 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
         bundleSlug: stringOrNull(body.bundleSlug),
         couponCode: stringOrNull(body.couponCode),
       });
+      const provider = paymentProvider();
+      if (provider === "ziina") quote.maxInstallments = 1;
       return json({ quote });
     }
 
@@ -285,25 +300,31 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
           installments: Number(body.installments || 1),
           termsAcceptedAt: acceptedAt,
           marketingOptIn: body.marketingOptIn === true,
+          metaConsent: body.metaConsent === true,
         });
         const start = await startCheckout(created.order, request.url);
-        if (!created.reused && start.providerRef) {
-          created.order.providerRef = start.providerRef;
-        }
-        try {
-          await sendMetaEvent({
-            eventName: "InitiateCheckout",
-            eventId: created.order.eventId,
-            eventSourceUrl: new URL(request.url).origin + "/academy/checkout",
-            value: created.order.totalIls,
-            currency: "ILS",
-            contentIds: created.order.courseSlugs,
-            email: user.email,
-            clientIp: request.headers.get("x-forwarded-for"),
-            userAgent: request.headers.get("user-agent"),
-          });
-        } catch {
-          /* ignore tracking failure */
+        await store.setPaymentDraft(created.order.id, {
+          providerRef: start.providerRef,
+          chargeFils: start.chargeFils ?? null,
+          chargeCurrency: start.chargeCurrency ?? null,
+          metaConsent: body.metaConsent === true,
+        });
+        if (body.metaConsent === true) {
+          try {
+            await sendMetaEvent({
+              eventName: "InitiateCheckout",
+              eventId: created.order.eventId,
+              eventSourceUrl: new URL(request.url).origin + "/academy/checkout",
+              value: created.order.totalIls,
+              currency: "ILS",
+              contentIds: created.order.courseSlugs,
+              email: user.email,
+              clientIp: request.headers.get("x-forwarded-for"),
+              userAgent: request.headers.get("user-agent"),
+            });
+          } catch {
+            /* ignore tracking failure */
+          }
         }
         return json({
           orderId: created.order.id,
@@ -320,8 +341,20 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
         });
       } catch (error) {
         const message = error instanceof Error ? error.message : "checkout";
-        if (message === "cardcom-not-configured" || message === "stripe-not-configured") {
-          return json({ error: "ספק הסליקה לא הוגדר בשרת" }, 501);
+        if (
+          message === "cardcom-not-configured" ||
+          message === "stripe-not-configured" ||
+          message === "ziina-not-configured" ||
+          message === "ziina-rate-missing" ||
+          message === "ziina-amount"
+        ) {
+          const error =
+            message === "ziina-rate-missing"
+              ? "שער ההמרה לדירהם לא הוגדר"
+              : message === "ziina-amount"
+                ? "סכום החיוב נמוך מהמינימום של Ziina"
+                : "ספק הסליקה לא הוגדר בשרת";
+          return json({ error }, message === "ziina-amount" ? 400 : 501);
         }
         return json({ error: message === "quote-invalid" ? "אי אפשר לחשב את ההזמנה" : "אי אפשר לפתוח תשלום" }, 400);
       }
@@ -345,8 +378,84 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
           installments: order.installments || 1,
           installmentLabel: formatInstallmentPlan(planInstallments(order.totalIls, order.installments || 1)),
           invoiceUrl: order.invoiceUrl || null,
+          accessUntil: order.paidAt ? accessExpiry(order.paidAt) : null,
         },
       });
+    }
+
+    if (parts[0] === "account" && parts[1] === "purchases" && method === "GET") {
+      const { store, user } = await currentUser(request);
+      if (!user) return json({ error: "צריך להתחבר" }, 401);
+      const orders = await store.listOrdersForUser(user.id);
+      const cancellations = await store.listCancellations(user.id);
+      const purchases = orders
+        .filter((order) => order.status === "paid" && order.paidAt)
+        .map((order) => {
+          const cancellation = cancellations.find((row) => row.orderId === order.id) ?? null;
+          const within = Date.now() <= Date.parse(order.paidAt || "") + REFUND_WINDOW_MS;
+          return {
+            id: order.id,
+            totalIls: order.totalIls,
+            paidAt: order.paidAt,
+            accessUntil: order.paidAt ? accessExpiry(order.paidAt) : null,
+            titles: order.items.map((item) => item.title),
+            canCancel: within && cancellation?.status !== "accepted",
+            cancellation: cancellation
+              ? { status: cancellation.status, refundBy: cancellation.refundBy, requestedAt: cancellation.requestedAt }
+              : null,
+          };
+        });
+      return json({ purchases });
+    }
+
+    if (parts[0] === "account" && parts[1] === "cancel" && method === "POST") {
+      const { store, user } = await currentUser(request);
+      if (!user) return json({ error: "צריך להתחבר" }, 401);
+      const body = await readJson(request);
+      try {
+        const cancellation = await store.requestCancellation(user.id, String(body.orderId || ""));
+        const message = cancelEmail({
+          name: user.name,
+          orderId: cancellation.orderId,
+          accepted: cancellation.status === "accepted",
+          refundBy: cancellation.refundBy,
+        });
+        message.to = user.email;
+        try {
+          await sendMail(message);
+        } catch {
+          /* the request is stored even if mail fails */
+        }
+        return json({
+          cancellation,
+          message:
+            cancellation.status === "accepted"
+              ? "הביטול התקבל. הגישה נסגרה, וההחזר יועבר בתוך 14 יום."
+              : "הבקשה נרשמה. חלפו 14 יום מהרכישה, ולכן אין החזר לפי ההבטחה, למעט זכות לפי דין או תקלה.",
+        });
+      } catch (error) {
+        if (error instanceof Error && error.message === "cancel-not-allowed") {
+          return json({ error: "אי אפשר לבטל את ההזמנה הזו" }, 400);
+        }
+        throw error;
+      }
+    }
+
+    if (parts[0] === "payments" && parts[1] === "ziina" && parts[2] === "confirm" && method === "POST") {
+      const { store, user } = await currentUser(request);
+      if (!user) return json({ error: "צריך להתחבר" }, 401);
+      const body = await readJson(request);
+      const order = await store.findOrder(String(body.orderId || ""));
+      if (!order || (order.userId !== user.id && user.role !== "admin")) return json({ error: "ההזמנה לא נמצאה" }, 404);
+      if (order.status === "paid") return json({ ok: true, alreadyPaid: true, status: "paid" });
+      if (order.provider !== "ziina") return json({ skipped: true });
+      const intentId = order.providerRef || String(body.intentId || "");
+      if (!intentId) return json({ skipped: true });
+      const intent = await fetchZiinaIntent(intentId);
+      if (intent.operation_id && intent.operation_id !== order.id) return json({ error: "ההזמנה לא תואמת" }, 400);
+      if (intent.status !== "completed") return json({ ok: true, status: intent.status });
+      const result = await grantPaid(store, order.id, intent.id, request);
+      return json({ ok: true, alreadyPaid: result.alreadyPaid, status: "paid" });
     }
 
     if (webhook && parts[1] === "test" && method === "POST") {
@@ -381,8 +490,26 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
       return json({ ok: true, alreadyPaid: result.alreadyPaid });
     }
 
+    if (webhook && parts[1] === "ziina" && method === "POST") {
+      const parsed = await parseZiinaWebhook(request);
+      if (parsed.event !== "payment_intent.status.updated") return json({ ok: true, ignored: true });
+      const store = await getStore();
+      const byOperation = parsed.operationId ? await store.findOrder(parsed.operationId) : null;
+      const order = byOperation || (parsed.intentId ? await store.findOrderByProviderRef(parsed.intentId) : null);
+      if (!order) return json({ error: "ההזמנה לא נמצאה" }, 404);
+      if (parsed.status !== "completed") {
+        if (parsed.status === "failed" || parsed.status === "canceled") {
+          await store.markOrderStatus(order.id, parsed.status === "canceled" ? "canceled" : "failed", parsed.intentId);
+        }
+        return json({ ok: true, status: parsed.status });
+      }
+      const result = await grantPaid(store, order.id, parsed.intentId, request);
+      return json({ ok: true, alreadyPaid: result.alreadyPaid });
+    }
+
     if (parts[0] === "meta" && method === "POST") {
       const body = await readJson(request);
+      if (body.consent !== true) return json({ skipped: true });
       const eventName = String(body.eventName || "");
       const eventId = String(body.eventId || "");
       if (!eventId || !["PageView", "ViewContent", "InitiateCheckout", "Purchase"].includes(eventName)) {
@@ -525,7 +652,7 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
     if (parts[0] === "settings" && method === "GET") {
       const store = await getStore();
       const settings = await store.getSettings();
-      return json({ settings });
+      return json({ settings: { ...settings, ...brandInstructor() } });
     }
 
     if (parts[0] === "preview-lead" && method === "POST") {
@@ -593,6 +720,16 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
   }
 }
 
+function brandInstructor() {
+  return {
+    instructorName: "Beo Systems",
+    instructorRole: "Beo Systems",
+    instructorPhoto: "",
+    instructorBio: "",
+    instructorIsPlaceholder: false,
+  };
+}
+
 function stringOrNull(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
@@ -638,9 +775,12 @@ async function learnCourse(request: Request, slug: string): Promise<Response> {
     : [];
   const submission = user ? await store.findSubmission(user.id, course.slug) : null;
   const certificate = user ? await store.findCertificateFor(user.id, course.slug) : null;
+  const entitlement = user ? await store.findEntitlement(user.id, course.slug) : null;
+  const accessUntil = entitlement && entitlementActive(entitlement) ? entitlementExpiry(entitlement) : null;
   return json({
     course: toPublicCourse(course),
     entitled,
+    accessUntil,
     summary,
     lessons,
     quizzes,
@@ -845,11 +985,7 @@ async function admin(request: Request, store: MemoryStore, parts: string[], meth
     const current = await store.getSettings();
     const saved = await store.saveSettings({
       guaranteeText: String(body.guaranteeText ?? current.guaranteeText).slice(0, 2000),
-      instructorName: String(body.instructorName ?? current.instructorName).slice(0, 120),
-      instructorRole: String(body.instructorRole ?? current.instructorRole).slice(0, 120),
-      instructorPhoto: String(body.instructorPhoto ?? current.instructorPhoto).slice(0, 500),
-      instructorBio: String(body.instructorBio ?? current.instructorBio).slice(0, 2000),
-      instructorIsPlaceholder: body.instructorIsPlaceholder === undefined ? current.instructorIsPlaceholder : Boolean(body.instructorIsPlaceholder),
+      ...brandInstructor(),
     });
     return json({ settings: saved });
   }

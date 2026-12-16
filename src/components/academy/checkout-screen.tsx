@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, ils, trackBrowser, type ApiUser } from "@/components/academy/client";
+import { api, hasMetaConsent, ils, trackBrowser, type ApiUser } from "@/components/academy/client";
+import { aedChargeNote } from "@/lib/academy/money";
+import { ACCESS_LABEL } from "@/lib/academy/access";
 import { Skeleton } from "@/components/academy/parts";
 
 type Quote = {
@@ -65,6 +67,7 @@ export function CheckoutScreen() {
           installments,
           termsAccepted: terms,
           marketingOptIn: marketing,
+          metaConsent: hasMetaConsent(),
           idempotencyKey: `web-${selection.courseSlug || selection.bundleSlug}-${coupon || "none"}-${installments}`,
         },
       );
@@ -123,6 +126,8 @@ export function CheckoutScreen() {
           <span>לתשלום</span>
           <span>{ils(quote.totalIls)}</span>
         </p>
+        <p className="text-sm leading-6 text-muted">{aedChargeNote(quote.totalIls)}</p>
+        <p className="text-sm leading-6 text-muted">{ACCESS_LABEL}</p>
         {quote.couponError ? <p className="text-brand-hot">{quote.couponError}</p> : null}
         {quote.couponCode ? <p className="text-sm text-brand-hot">קופון {quote.couponCode} הוחל</p> : null}
         <p className="text-brand-hot">{installmentLabel(quote.totalIls, installments)}</p>
@@ -251,6 +256,7 @@ export function ReturnScreen() {
     let timer = 0;
     const tick = async () => {
       try {
+        await api("/academy/api/payments/ziina/confirm", { orderId: id }).catch(() => undefined);
         const data = await api<{ order: { status: string; totalIls: number; courseSlugs: string[]; eventId: string } }>(
           `/academy/api/orders/${id}`,
         );

@@ -8,6 +8,8 @@ export type CheckoutStart = {
   provider: PaymentProviderId;
   redirectUrl: string;
   providerRef: string;
+  chargeFils?: number | null;
+  chargeCurrency?: "AED" | null;
 };
 
 export type WebhookResult = {
@@ -22,15 +24,48 @@ function originFrom(requestUrl: string): string {
 }
 
 export function paymentProvider(): PaymentProviderId {
-  const value = (process.env.ACADEMY_PAYMENT_PROVIDER || "test").toLowerCase();
-  if (value === "cardcom" || value === "stripe" || value === "test") return value;
-  return "test";
+  const value = (process.env.ACADEMY_PAYMENT_PROVIDER || "ziina").toLowerCase();
+  if (value === "cardcom" || value === "stripe" || value === "test" || value === "ziina") return value;
+  return "ziina";
+}
+
+export function ilsToAedRate(): number {
+  const rate = Number(process.env.ACADEMY_ILS_TO_AED);
+  if (!Number.isFinite(rate) || rate <= 0) throw new Error("ziina-rate-missing");
+  return rate;
+}
+
+/** AED fils for an ILS amount. Ziina charges 100 AED as 10000 fils. Rate is AED per 1 ILS. */
+export function ilsToAedFils(ils: number, rate = ilsToAedRate()): number {
+  if (!Number.isFinite(rate) || rate <= 0) throw new Error("ziina-rate-missing");
+  if (!Number.isFinite(ils) || ils < 0) throw new Error("ziina-rejected");
+  return Math.round(ils * rate * 100);
+}
+
+const ZIINA_API = "https://api-v2.ziina.com/api";
+/** Documented minimum charge is 2 AED. */
+const ZIINA_MIN_FILS = 200;
+/** Source IPs from https://docs.ziina.com/api-reference/webhook */
+export const ZIINA_WEBHOOK_IPS = ["3.29.184.186", "3.29.190.95", "20.233.47.127", "13.202.161.181"] as const;
+
+export function ziinaClientIp(request: Request): string {
+  const forwarded = (request.headers.get("x-forwarded-for") || "").split(",")[0]?.trim() || "";
+  return request.headers.get("cf-connecting-ip") || request.headers.get("x-real-ip") || forwarded;
+}
+
+export function verifyZiinaHmac(raw: string, header: string, secret: string): boolean {
+  const candidate = header.trim().toLowerCase();
+  const expected = createHmac("sha256", secret).update(raw).digest("hex");
+  const left = Buffer.from(candidate);
+  const right = Buffer.from(expected);
+  return left.length === right.length && timingSafeEqual(left, right);
 }
 
 export async function startCheckout(order: Order, requestUrl: string): Promise<CheckoutStart> {
   const provider = order.provider;
   if (provider === "cardcom") return startCardcom(order, requestUrl);
   if (provider === "stripe") return startStripe(order, requestUrl);
+  if (provider === "ziina") return startZiina(order, requestUrl);
   return startTest(order, requestUrl);
 }
 
@@ -164,4 +199,73 @@ export async function parseStripeWebhook(request: Request): Promise<WebhookResul
   if (!orderId) throw new Error("stripe-order");
   const paid = event.type === "checkout.session.completed" && session?.payment_status === "paid";
   return { orderId, providerRef: session?.id || "", status: paid ? "paid" : "failed" };
+}
+
+async function startZiina(order: Order, requestUrl: string): Promise<CheckoutStart> {
+  const key = process.env.ZIINA_API_KEY || "";
+  if (!key) throw new Error("ziina-not-configured");
+  const fils = ilsToAedFils(order.totalIls);
+  if (fils < ZIINA_MIN_FILS) throw new Error("ziina-amount");
+  const origin = originFrom(requestUrl);
+  const course = order.courseSlugs[0] || "";
+  const response = await fetch(`${ZIINA_API}/payment_intent`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({
+      amount: fils,
+      currency_code: "AED",
+      message: order.items.map((item) => item.title).join(", ").slice(0, 200) || "Beo Academy",
+      success_url: `${origin}/academy/checkout/return?order=${encodeURIComponent(order.id)}&intent={PAYMENT_INTENT_ID}`,
+      cancel_url: `${origin}/academy/checkout?course=${encodeURIComponent(course)}&canceled=1&intent={PAYMENT_INTENT_ID}`,
+      failure_url: `${origin}/academy/checkout/return?order=${encodeURIComponent(order.id)}&status=failed&intent={PAYMENT_INTENT_ID}`,
+      test: process.env.ZIINA_TEST_MODE === "1",
+      operation_id: order.id,
+    }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error("ziina-http");
+  const payload = (await response.json()) as { id?: string; redirect_url?: string };
+  if (!payload.id || !payload.redirect_url) throw new Error("ziina-rejected");
+  return {
+    provider: "ziina",
+    redirectUrl: payload.redirect_url,
+    providerRef: payload.id,
+    chargeFils: fils,
+    chargeCurrency: "AED",
+  };
+}
+
+export async function fetchZiinaIntent(id: string): Promise<{ id: string; status: string; operation_id: string }> {
+  const key = process.env.ZIINA_API_KEY || "";
+  if (!key) throw new Error("ziina-not-configured");
+  if (!/^[\w-]+$/.test(id)) throw new Error("ziina-rejected");
+  const response = await fetch(`${ZIINA_API}/payment_intent/${encodeURIComponent(id)}`, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error("ziina-http");
+  const payload = (await response.json()) as { id?: string; status?: string; operation_id?: string };
+  if (!payload.id || !payload.status) throw new Error("ziina-rejected");
+  return { id: payload.id, status: payload.status, operation_id: payload.operation_id || "" };
+}
+
+export async function parseZiinaWebhook(
+  request: Request,
+): Promise<{ event: string; intentId: string; operationId: string; status: string }> {
+  const secret = process.env.ZIINA_WEBHOOK_SECRET || "";
+  if (!secret) throw new Error("ziina-not-configured");
+  if (!ZIINA_WEBHOOK_IPS.includes(ziinaClientIp(request) as (typeof ZIINA_WEBHOOK_IPS)[number])) {
+    throw new Error("ziina-signature");
+  }
+  const raw = await request.text();
+  const header = request.headers.get("x-hmac-signature") || "";
+  if (!header || !verifyZiinaHmac(raw, header, secret)) throw new Error("ziina-signature");
+  const payload = JSON.parse(raw) as { event?: string; data?: { id?: string; status?: string; operation_id?: string } };
+  const intentId = String(payload.data?.id || "");
+  const operationId = String(payload.data?.operation_id || "");
+  const status = String(payload.data?.status || "");
+  const event = String(payload.event || "");
+  if (event === "payment_intent.status.updated" && !intentId && !operationId) throw new Error("ziina-order");
+  return { event, intentId, operationId, status };
 }

@@ -1,3 +1,4 @@
+import { coverUrlFor } from "../cover";
 import type { AcademyCourse, PublicUser } from "../types";
 import { course as chatgpt } from "./courses/chatgpt-from-zero";
 import { course as business } from "./courses/ai-for-business";
@@ -39,6 +40,7 @@ export type PublicCourse = {
   finalProject: AcademyCourse["finalProject"];
   lessonCount: number;
   moduleCount: number;
+  coverUrl: string;
 };
 
 export function toPublicCourse(course: AcademyCourse, price?: { priceIls: number; compareAtIls: number | null }): PublicCourse {
@@ -67,6 +69,7 @@ export function toPublicCourse(course: AcademyCourse, price?: { priceIls: number
     finalProject: course.finalProject,
     lessonCount: course.modules.reduce((sum, module) => sum + module.lessons.length, 0),
     moduleCount: course.modules.length,
+    coverUrl: coverUrlFor(course.slug, course.coverUrl || ""),
   };
 }
 

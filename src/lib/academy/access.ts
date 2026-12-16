@@ -1,4 +1,21 @@
-import type { AcademyCourse, Block, LessonContent, ModuleContent } from "./types";
+import type { AcademyCourse, Block, Entitlement, LessonContent, ModuleContent } from "./types";
+import { lessonMedia } from "./video";
+
+export const ACCESS_MS = 365 * 24 * 60 * 60 * 1000;
+export const REFUND_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
+export const ACCESS_LABEL = "הגישה נפתחת ל 12 חודשים מיום הרכישה.";
+
+export function accessExpiry(fromIso: string): string {
+  return new Date(Date.parse(fromIso) + ACCESS_MS).toISOString();
+}
+
+export function entitlementExpiry(row: Pick<Entitlement, "grantedAt" | "expiresAt">): string {
+  return row.expiresAt || accessExpiry(row.grantedAt);
+}
+
+export function entitlementActive(row: Pick<Entitlement, "grantedAt" | "expiresAt">, now = Date.now()): boolean {
+  return Date.parse(entitlementExpiry(row)) > now;
+}
 
 export function findLesson(course: AcademyCourse, lessonSlug: string): { module: ModuleContent; lesson: LessonContent } | null {
   for (const courseModule of course.modules) {
@@ -29,7 +46,10 @@ export type PublicLesson = {
 
 export function presentLesson(lesson: LessonContent, courseSlug: string, allowed: boolean): PublicLesson {
   const open = canReadLesson(lesson, allowed);
-  const videoReady = open && lesson.videoUrl.trim().length > 0;
+  const generated = open ? lessonMedia(courseSlug, lesson.slug) : null;
+  const videoUrl = open ? lesson.videoUrl.trim() || generated?.videoUrl || "" : "";
+  const captionsUrl = open ? lesson.captionsUrl.trim() || generated?.captionsUrl || "" : "";
+  const videoReady = videoUrl.length > 0;
   return {
     slug: lesson.slug,
     title: lesson.title,
@@ -37,8 +57,8 @@ export function presentLesson(lesson: LessonContent, courseSlug: string, allowed
     minutes: lesson.minutes,
     preview: lesson.preview,
     locked: !open,
-    videoUrl: videoReady ? lesson.videoUrl : "",
-    captionsUrl: videoReady ? lesson.captionsUrl : "",
+    videoUrl: videoReady ? videoUrl : "",
+    captionsUrl: videoReady ? captionsUrl : "",
     videoStatus: videoReady ? "ready" : "pending",
     blocks: open ? lesson.blocks : [],
     exercise: open ? lesson.exercise : null,

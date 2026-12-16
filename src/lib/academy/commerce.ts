@@ -91,6 +91,16 @@ export async function createPendingOrder(
     installments?: number;
     termsAcceptedAt?: string | null;
     marketingOptIn?: boolean;
+    metaConsent?: boolean;
+    phone?: string;
+    utmSource?: string;
+    utmMedium?: string;
+    utmCampaign?: string;
+    utmContent?: string;
+    utmTerm?: string;
+    fbclid?: string;
+    fbp?: string;
+    fbc?: string;
   },
 ): Promise<{ order: Order; quote: Quote; reused: boolean }> {
   const key = input.idempotencyKey || randomUUID();
@@ -115,7 +125,7 @@ export async function createPendingOrder(
   if (quote.couponError || quote.items.length === 0 || quote.totalIls < 0) {
     throw new Error(quote.couponError || "quote-invalid");
   }
-  const allowed = input.provider === "stripe" ? 1 : quote.maxInstallments;
+  const allowed = input.provider === "stripe" || input.provider === "ziina" ? 1 : quote.maxInstallments;
   const count = clampInstallments(input.installments ?? 1, allowed);
   const plan = planInstallments(quote.totalIls, count);
   const order = await store.createOrder({
@@ -135,6 +145,16 @@ export async function createPendingOrder(
     firstInstallmentIls: plan.firstIls,
     termsAcceptedAt: input.termsAcceptedAt ?? null,
     marketingOptIn: Boolean(input.marketingOptIn),
+    metaConsent: Boolean(input.metaConsent),
+    phone: input.phone || "",
+    utmSource: input.utmSource || "",
+    utmMedium: input.utmMedium || "",
+    utmCampaign: input.utmCampaign || "",
+    utmContent: input.utmContent || "",
+    utmTerm: input.utmTerm || "",
+    fbclid: input.fbclid || "",
+    fbp: input.fbp || "",
+    fbc: input.fbc || "",
   });
   return { order, quote, reused: false };
 }

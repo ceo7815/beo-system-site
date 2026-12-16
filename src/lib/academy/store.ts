@@ -1,11 +1,13 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { accessExpiry, entitlementActive, REFUND_WINDOW_MS } from "./access";
 import { defaultBundles, defaultCoupons, defaultSettings, DEV_ADMIN_EMAIL, DEV_ADMIN_NAME } from "./defaults";
 import { hashPassword } from "./crypto";
 import type {
   AcademySettings,
   Bundle,
+  Cancellation,
   Certificate,
   ConsentRecord,
   Coupon,
@@ -42,6 +44,7 @@ export type DbShape = {
   submissions: ProjectSubmission[];
   certificates: Certificate[];
   onboarding: OnboardingMail[];
+  cancellations: Cancellation[];
 };
 
 export function emptyDb(): DbShape {
@@ -62,6 +65,7 @@ export function emptyDb(): DbShape {
     submissions: [],
     certificates: [],
     onboarding: [],
+    cancellations: [],
   };
 }
 
@@ -93,12 +97,23 @@ export class MemoryStore {
     return structuredClone(this.db);
   }
 
-  async createUser(input: Omit<User, "id" | "createdAt">): Promise<User> {
+  async createUser(
+    input: Omit<User, "id" | "createdAt" | "phone" | "loginNonce" | "passwordNonce"> &
+      Partial<Pick<User, "phone" | "loginNonce" | "passwordNonce">>,
+  ): Promise<User> {
     const email = input.email.trim().toLowerCase();
     if (this.db.users.some((user) => user.email === email)) {
       throw new Error("email-taken");
     }
-    const user: User = { ...input, email, id: randomUUID(), createdAt: new Date().toISOString() };
+    const user: User = {
+      ...input,
+      email,
+      phone: input.phone?.trim() || "",
+      loginNonce: input.loginNonce || randomBytes(16).toString("hex"),
+      passwordNonce: input.passwordNonce || randomBytes(16).toString("hex"),
+      id: randomUUID(),
+      createdAt: new Date().toISOString(),
+    };
     this.db.users.push(user);
     this.afterWrite();
     return user;
@@ -110,6 +125,31 @@ export class MemoryStore {
 
   async findUserById(id: string): Promise<User | null> {
     return this.db.users.find((user) => user.id === id) ?? null;
+  }
+
+  async updateUserContact(id: string, patch: { phone?: string; name?: string }): Promise<User | null> {
+    const user = this.db.users.find((row) => row.id === id);
+    if (!user) return null;
+    if (typeof patch.phone === "string" && patch.phone.trim()) user.phone = patch.phone.trim();
+    if (typeof patch.name === "string" && patch.name.trim()) user.name = patch.name.trim();
+    this.afterWrite();
+    return user;
+  }
+
+  async setPassword(id: string, passwordHash: string): Promise<void> {
+    const user = this.db.users.find((row) => row.id === id);
+    if (!user) throw new Error("user-missing");
+    user.passwordHash = passwordHash;
+    user.passwordNonce = randomBytes(16).toString("hex");
+    this.afterWrite();
+  }
+
+  async rotateNonce(id: string, purpose: "login" | "password"): Promise<void> {
+    const user = this.db.users.find((row) => row.id === id);
+    if (!user) return;
+    if (purpose === "login") user.loginNonce = randomBytes(16).toString("hex");
+    else user.passwordNonce = randomBytes(16).toString("hex");
+    this.afterWrite();
   }
 
   async countUsers(): Promise<number> {
@@ -240,6 +280,18 @@ export class MemoryStore {
       | "marketingOptIn"
       | "invoiceUrl"
       | "invoiceProvider"
+      | "metaConsent"
+      | "chargeFils"
+      | "chargeCurrency"
+      | "phone"
+      | "utmSource"
+      | "utmMedium"
+      | "utmCampaign"
+      | "utmContent"
+      | "utmTerm"
+      | "fbclid"
+      | "fbp"
+      | "fbc"
     > &
       Partial<
         Pick<
@@ -251,6 +303,18 @@ export class MemoryStore {
           | "marketingOptIn"
           | "invoiceUrl"
           | "invoiceProvider"
+          | "metaConsent"
+          | "chargeFils"
+          | "chargeCurrency"
+          | "phone"
+          | "utmSource"
+          | "utmMedium"
+          | "utmCampaign"
+          | "utmContent"
+          | "utmTerm"
+          | "fbclid"
+          | "fbp"
+          | "fbc"
         >
       > & { providerRef?: string },
   ): Promise<Order> {
@@ -263,6 +327,18 @@ export class MemoryStore {
       marketingOptIn: input.marketingOptIn ?? false,
       invoiceUrl: input.invoiceUrl ?? null,
       invoiceProvider: input.invoiceProvider ?? null,
+      metaConsent: input.metaConsent ?? false,
+      chargeFils: input.chargeFils ?? null,
+      chargeCurrency: input.chargeCurrency ?? null,
+      phone: input.phone ?? "",
+      utmSource: input.utmSource ?? "",
+      utmMedium: input.utmMedium ?? "",
+      utmCampaign: input.utmCampaign ?? "",
+      utmContent: input.utmContent ?? "",
+      utmTerm: input.utmTerm ?? "",
+      fbclid: input.fbclid ?? "",
+      fbp: input.fbp ?? "",
+      fbc: input.fbc ?? "",
       id: randomUUID(),
       status: "pending",
       providerRef: input.providerRef ?? "",
@@ -305,15 +381,24 @@ export class MemoryStore {
     order.status = "paid";
     order.providerRef = providerRef || order.providerRef;
     order.paidAt = now.toISOString();
+    const expiresAt = accessExpiry(order.paidAt);
     for (const slug of order.courseSlugs) {
-      const exists = this.db.entitlements.some((row) => row.userId === order.userId && row.courseSlug === slug);
-      if (!exists) {
+      const existing = this.db.entitlements.find((row) => row.userId === order.userId && row.courseSlug === slug);
+      if (!existing) {
         this.db.entitlements.push({
           userId: order.userId,
           courseSlug: slug,
           orderId: order.id,
           grantedAt: order.paidAt,
+          expiresAt,
         });
+        continue;
+      }
+      const stillActive = entitlementActive(existing, now.getTime()) && existing.orderId !== order.id;
+      if (!stillActive) {
+        existing.orderId = order.id;
+        existing.grantedAt = order.paidAt;
+        existing.expiresAt = expiresAt;
       }
     }
     this.afterWrite();
@@ -330,8 +415,68 @@ export class MemoryStore {
     return order;
   }
 
-  async hasEntitlement(userId: string, courseSlug: string): Promise<boolean> {
-    return this.db.entitlements.some((row) => row.userId === userId && row.courseSlug === courseSlug);
+  async hasEntitlement(userId: string, courseSlug: string, now = new Date()): Promise<boolean> {
+    return this.db.entitlements.some(
+      (row) => row.userId === userId && row.courseSlug === courseSlug && entitlementActive(row, now.getTime()),
+    );
+  }
+
+  async findEntitlement(userId: string, courseSlug: string): Promise<Entitlement | null> {
+    return this.db.entitlements.find((row) => row.userId === userId && row.courseSlug === courseSlug) ?? null;
+  }
+
+  async findOrderByProviderRef(providerRef: string): Promise<Order | null> {
+    if (!providerRef) return null;
+    return this.db.orders.find((order) => order.providerRef === providerRef) ?? null;
+  }
+
+  async setPaymentDraft(
+    orderId: string,
+    patch: { providerRef?: string; chargeFils?: number | null; chargeCurrency?: "AED" | null; metaConsent?: boolean },
+  ): Promise<void> {
+    const order = this.db.orders.find((row) => row.id === orderId);
+    if (!order) return;
+    if (patch.providerRef) order.providerRef = patch.providerRef;
+    if (patch.chargeFils !== undefined) order.chargeFils = patch.chargeFils;
+    if (patch.chargeCurrency !== undefined) order.chargeCurrency = patch.chargeCurrency;
+    if (patch.metaConsent !== undefined) order.metaConsent = patch.metaConsent;
+    this.afterWrite();
+  }
+
+  async listCancellations(userId: string): Promise<Cancellation[]> {
+    return this.db.cancellations.filter((row) => row.userId === userId);
+  }
+
+  /**
+   * Records a cancel request. Inside 14 days of purchase, access ends immediately
+   * and a refund is due within 14 days of the request. A second call returns the same row.
+   */
+  async requestCancellation(userId: string, orderId: string, now = new Date()): Promise<Cancellation> {
+    const order = this.db.orders.find((row) => row.id === orderId && row.userId === userId);
+    if (!order || order.status !== "paid" || !order.paidAt) throw new Error("cancel-not-allowed");
+    const existing = this.db.cancellations.find((row) => row.orderId === orderId);
+    if (existing) return existing;
+    const within = now.getTime() <= Date.parse(order.paidAt) + REFUND_WINDOW_MS;
+    const requestedAt = now.toISOString();
+    const row: Cancellation = {
+      id: randomUUID(),
+      userId,
+      orderId,
+      requestedAt,
+      status: within ? "accepted" : "recorded",
+      refundBy: within ? new Date(now.getTime() + REFUND_WINDOW_MS).toISOString() : null,
+      note: "",
+    };
+    if (within) {
+      for (const entitlement of this.db.entitlements) {
+        if (entitlement.orderId === order.id && entitlement.userId === userId) {
+          entitlement.expiresAt = requestedAt;
+        }
+      }
+    }
+    this.db.cancellations.push(row);
+    this.afterWrite();
+    return row;
   }
 
   async listEntitlements(userId: string): Promise<Entitlement[]> {
@@ -567,6 +712,7 @@ export class FileStore extends MemoryStore {
         submissions: parsed.submissions || [],
         certificates: parsed.certificates || [],
         onboarding: parsed.onboarding || [],
+        cancellations: parsed.cancellations || [],
         prices: parsed.prices || [],
       };
     } catch {

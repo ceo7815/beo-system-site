@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/components/academy/client";
+import { PrivacyNotice } from "@/components/academy/privacy-notice";
 import { Skeleton } from "@/components/academy/parts";
 
 export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
@@ -57,6 +58,7 @@ export function AuthScreen({ mode }: { mode: "login" | "signup" }) {
           {pending ? "רגע" : mode === "login" ? "כניסה" : "יצירת חשבון"}
         </button>
       </form>
+      {mode === "signup" ? <PrivacyNotice kind="signup" /> : null}
       <p className="mt-6 text-muted">
         {mode === "login" ? (
           <Link href="/academy/signup">אין חשבון? להרשמה</Link>
