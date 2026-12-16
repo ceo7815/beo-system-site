@@ -1,0 +1,410 @@
+body:has(.academy-root) {
+  background: #f7f7fb;
+  color: #1c1430;
+}
+
+.academy-root {
+  --bg: #f7f7fb;
+  --bg-elev: #ffffff;
+  --fg: #1c1430;
+  --muted: #3f3854;
+  --brand: #5b2bb5;
+  --brand-hot: #6d3cc4;
+  --line: rgba(28, 20, 48, 0.12);
+  --color-bg: #f7f7fb;
+  --color-bg-elev: #ffffff;
+  --color-fg: #1c1430;
+  --color-muted: #3f3854;
+  --color-brand: #5b2bb5;
+  --color-brand-hot: #6d3cc4;
+  --color-line: rgba(28, 20, 48, 0.12);
+  background: #f7f7fb;
+  color: #1c1430;
+  min-height: 100vh;
+}
+
+.academy-frame {
+  margin-inline: auto;
+  width: min(1120px, calc(100% - 2rem));
+  padding-top: calc(1.15rem + env(safe-area-inset-top));
+  padding-bottom: calc(2.25rem + env(safe-area-inset-bottom));
+}
+
+/* Dev-only Next badge. It sits in the corner and covers academy cards. */
+body:has(.academy-root) nextjs-portal {
+  display: none !important;
+}
+
+/* The site logo is a fixed, drifting badge. On academy pages it covers the
+   course cards. Hide it at every width. A smaller mark lives in the academy nav. */
+body:has(.academy-root) .hud-logo {
+  display: none !important;
+}
+
+/* The site header, social rail, and contact button are fixed on every page.
+   On academy phones they cover the lesson. Hide them only while an academy
+   page is on screen, and only below the tablet breakpoint. */
+@media (max-width: 767.98px) {
+  body:has(.academy-root) .hud-slate,
+  body:has(.academy-root) .social-rail,
+  body:has(.academy-root) .a11y-dock,
+  body:has(.academy-root) .scroll-progress {
+    display: none !important;
+  }
+}
+
+@media (min-width: 768px) {
+  .academy-frame {
+    margin-inline: auto;
+    width: min(1120px, calc(100% - 5rem));
+    padding-top: 6.25rem;
+    padding-bottom: 6rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .academy-frame {
+    padding-top: 6.5rem;
+  }
+}
+
+.academy-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 1.75rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.academy-mark {
+  display: inline-flex;
+  line-height: 0;
+}
+
+.academy-mark img {
+  width: 2.75rem;
+  height: 2.75rem;
+  object-fit: contain;
+}
+
+@media (min-width: 768px) {
+  .academy-mark img {
+    width: 3.25rem;
+    height: 3.25rem;
+  }
+}
+
+.academy-nav a[aria-current="page"],
+.academy-nav a:hover {
+  color: var(--fg);
+}
+
+.academy-kicker {
+  color: var(--brand-hot);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+}
+
+.academy-card {
+  border: 1px solid var(--line);
+  border-radius: 1.5rem;
+  background: #ffffff;
+  box-shadow: 0 10px 28px rgba(28, 20, 48, 0.06);
+  padding: 1.25rem;
+}
+
+.academy-cover {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 1.25rem;
+  margin-bottom: 1rem;
+  background: linear-gradient(145deg, #efe8fb 0%, #d9cff2 52%, #f7f7fb 100%);
+  box-shadow: 0 12px 32px rgba(28, 20, 48, 0.12);
+}
+
+.academy-card > .academy-cover {
+  margin: -1.25rem -1.25rem 1rem;
+  border-radius: 1.5rem 1.5rem 0.75rem 0.75rem;
+}
+
+.academy-cover-placeholder {
+  width: 100%;
+  height: 100%;
+}
+
+.academy-collage {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.academy-collage.collage-6 {
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: 1fr 1fr;
+}
+
+.academy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  border-radius: 1rem;
+  padding: 0.7rem 1.2rem;
+  background: var(--brand);
+  color: white;
+  font-weight: 600;
+}
+
+.academy-btn:hover {
+  background: var(--brand-hot);
+}
+
+.academy-btn.secondary {
+  background: transparent;
+  color: var(--fg);
+  border: 1px solid var(--line);
+}
+
+.academy-root .bg-white\/10 {
+  background: rgba(28, 20, 48, 0.08);
+}
+
+.academy-root input,
+.academy-root textarea,
+.academy-root select {
+  background: #ffffff;
+  color: #1c1430;
+}
+
+body:has(.academy-checkout) .hud-chrome,
+body:has(.academy-checkout) .hud-logo,
+body:has(.academy-checkout) .hud-slate,
+body:has(.academy-checkout) .social-rail,
+body:has(.academy-checkout) .a11y-dock,
+body:has(.academy-checkout) .scroll-progress,
+body:has(.academy-checkout) .site-footer,
+body:has(.academy-checkout) .cookie-bar,
+body:has(.academy-checkout) .academy-consent,
+body:has(.academy-checkout) .academy-foot,
+body:has(.academy-checkout) .academy-nav a:not(.academy-mark) {
+  display: none !important;
+}
+
+body:has(.academy-checkout) .academy-frame {
+  padding-top: 0.75rem;
+}
+
+@media (min-width: 768px) {
+  body:has(.academy-checkout) .academy-frame {
+    padding-top: 0.75rem;
+  }
+}
+
+.academy-guarantee {
+  display: inline-block;
+  margin-top: 0.75rem;
+  border-radius: 999px;
+  background: #efe8fb;
+  color: #1c1430;
+  padding: 0.45rem 0.9rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.academy-guarantee-icon {
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: none;
+}
+
+.academy-guarantee-badge,
+.academy-guarantee-hero {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+  border: 2px solid #5b2bb5;
+  background: #efe8fb;
+  color: #1c1430;
+  border-radius: 1.25rem;
+  line-height: 1.45;
+  font-weight: 700;
+}
+
+.academy-guarantee-badge {
+  padding: 0.7rem 0.85rem;
+  font-size: 0.95rem;
+}
+
+.academy-guarantee-hero {
+  padding: 1rem 1.1rem;
+  font-size: 1.2rem;
+  max-width: 40rem;
+}
+
+.academy-sticky-cta .academy-guarantee-badge {
+  width: 100%;
+  margin-top: 0;
+  margin-bottom: 0.35rem;
+}
+
+.academy-trailer {
+  position: relative;
+}
+
+.academy-trailer-play {
+  position: absolute;
+  inset: auto 1rem 1rem auto;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1c1430;
+  padding: 0.55rem 0.9rem;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(28, 20, 48, 0.16);
+}
+
+.academy-alert {
+  border-radius: 1rem;
+  background: #fde8e8;
+  color: #7f1d1d;
+  padding: 0.8rem 1rem;
+  line-height: 1.6;
+}
+
+body:has(.academy-checkout) .academy-checkout .academy-cover {
+  width: 100%;
+  max-height: none;
+  margin-bottom: 1rem;
+}
+
+.academy-skel {
+  border-radius: 0.9rem;
+  background: linear-gradient(90deg, rgba(28, 20, 48, 0.04), rgba(28, 20, 48, 0.1), rgba(28, 20, 48, 0.04));
+  background-size: 200% 100%;
+  animation: academy-shimmer 1.2s ease-in-out infinite;
+}
+
+@keyframes academy-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .academy-skel {
+    animation: none;
+  }
+}
+
+.academy-prompt {
+  white-space: pre-wrap;
+  border-radius: 1rem;
+  border: 1px solid var(--line);
+  background: #f4f1fa;
+  color: #1c1430;
+  padding: 1rem;
+  line-height: 1.7;
+}
+
+.academy-video {
+  aspect-ratio: 16 / 9;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  border-radius: 1.25rem;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  box-shadow: 0 12px 32px rgba(28, 20, 48, 0.08);
+  padding: 1.5rem;
+  color: #1c1430;
+}
+
+.academy-chapters summary {
+  cursor: pointer;
+  min-height: 2.75rem;
+  font-weight: 600;
+  list-style: none;
+}
+
+.academy-chapters summary::-webkit-details-marker {
+  display: none;
+}
+
+.academy-sticky-cta {
+  display: none;
+}
+
+.academy-ring {
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: conic-gradient(#6d3cc4 calc(var(--p) * 1%), rgba(28, 20, 48, 0.1) 0);
+}
+
+.academy-ring span {
+  width: 3.3rem;
+  height: 3.3rem;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 767.98px) {
+  .academy-sticky-cta {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 45;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.45rem;
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+    background: rgba(255, 255, 255, 0.96);
+    border-top: 1px solid var(--line);
+  }
+
+  .academy-sales {
+    padding-bottom: 11rem;
+  }
+
+  .academy-consent {
+    bottom: 5.75rem;
+  }
+}
+
+.academy-foot {
+  margin-top: 4rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.academy-consent {
+  position: fixed;
+  z-index: 60;
+  inset-inline: 1rem;
+  bottom: 1rem;
+  max-width: 36rem;
+  margin-inline: auto;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+  background: #ffffff;
+  color: #1c1430;
+  box-shadow: 0 12px 32px rgba(28, 20, 48, 0.12);
+}
+
+.academy-frame {
+  padding-bottom: 8rem;
+}
