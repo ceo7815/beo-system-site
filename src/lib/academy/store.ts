@@ -319,6 +319,9 @@ export class MemoryStore {
           | "fbclid"
           | "fbp"
           | "fbc"
+          | "locale"
+          | "currency"
+          | "totalAed"
         >
       > & { providerRef?: string },
   ): Promise<Order> {
@@ -343,6 +346,9 @@ export class MemoryStore {
       fbclid: input.fbclid ?? "",
       fbp: input.fbp ?? "",
       fbc: input.fbc ?? "",
+      locale: input.locale ?? "he",
+      currency: input.currency ?? "ILS",
+      totalAed: input.totalAed ?? null,
       id: randomUUID(),
       status: "pending",
       providerRef: input.providerRef ?? "",

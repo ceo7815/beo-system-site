@@ -236,12 +236,12 @@ export class PostgresStore extends MemoryStore {
          user_id, status, provider, provider_ref, currency, subtotal_ils, discount_ils, total_ils, coupon_code,
          items, course_slugs, event_id, idempotency_key, installments, installment_ils, first_installment_ils,
          terms_accepted_at, marketing_opt_in, invoice_url, invoice_provider, meta_consent, charge_fils, charge_currency,
-         phone, utm_source, utm_medium, utm_campaign, utm_content, utm_term, fbclid, fbp, fbc
+         phone, utm_source, utm_medium, utm_campaign, utm_content, utm_term, fbclid, fbp, fbc, locale, total_aed
        ) values (
-         $1, 'pending', $2, $3, 'ILS', $4, $5, $6, $7,
+         $1, 'pending', $2, $3, $31, $4, $5, $6, $7,
          $8::jsonb, $9, $10, $11, $12, $13, $14,
          $15, $16, $17, $18, $19, $20, $21,
-         $22, $23, $24, $25, $26, $27, $28, $29, $30
+         $22, $23, $24, $25, $26, $27, $28, $29, $30, $32, $33
        ) returning *`,
       [
         input.userId,
@@ -274,6 +274,9 @@ export class PostgresStore extends MemoryStore {
         input.fbclid ?? "",
         input.fbp ?? "",
         input.fbc ?? "",
+        input.currency ?? "ILS",
+        input.locale ?? "he",
+        input.totalAed ?? null,
       ],
     );
     if (!row) throw new Error("postgres-empty");
@@ -744,7 +747,9 @@ function mapOrder(row: Row): Order {
     status: String(row.status) as OrderStatus,
     provider: String(row.provider) as Order["provider"],
     providerRef: String(row.provider_ref || ""),
-    currency: "ILS",
+    currency: row.currency === "AED" ? "AED" : "ILS",
+    locale: row.locale === "ar" ? "ar" : "he",
+    totalAed: row.total_aed == null ? null : Number(row.total_aed),
     subtotalIls: Number(row.subtotal_ils),
     discountIls: Number(row.discount_ils),
     totalIls: Number(row.total_ils),

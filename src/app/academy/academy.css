@@ -213,6 +213,16 @@ body:has(.academy-checkout) .academy-frame {
   line-height: 1.4;
 }
 
+body:has(.academy-ar) .academy-frame > .academy-nav,
+body:has(.academy-ar) .academy-foot,
+body:has(.academy-ar) .academy-consent,
+body:has(.academy-ar) .site-footer,
+body:has(.academy-ar) .cookie-bar,
+body:has(.academy-ar) .hud-chrome,
+body:has(.academy-ar) .hud-logo {
+  display: none !important;
+}
+
 .academy-guarantee-icon {
   width: 2.75rem;
   height: 2.75rem;

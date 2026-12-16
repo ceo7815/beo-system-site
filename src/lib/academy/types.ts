@@ -132,7 +132,10 @@ export type Order = {
   status: OrderStatus;
   provider: PaymentProviderId;
   providerRef: string;
-  currency: "ILS";
+  currency: "ILS" | "AED";
+  locale: "he" | "ar";
+  /** Whole dirhams when locale is ar. Null on Hebrew orders. */
+  totalAed: number | null;
   subtotalIls: number;
   discountIls: number;
   totalIls: number;

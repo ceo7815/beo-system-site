@@ -4,7 +4,7 @@ import { courses, getCourse, toPublicCourse } from "./content";
 import { findLesson, presentLesson, progressSummary, canReadLesson, accessExpiry, entitlementActive, entitlementExpiry, REFUND_WINDOW_MS } from "./access";
 import { gradeQuiz, publicQuestions } from "./grade";
 import { buildQuote, createPendingOrder } from "./commerce";
-import { cancelEmail, magicLinkEmail, purchaseEmail, sendMail } from "./email";
+import { cancelEmail, magicLinkEmail, purchaseEmail, purchaseEmailAr, sendMail } from "./email";
 import { FIRST_ACCESS_MS, magicToken, readMagic } from "./magic";
 import { academyPublicBase, academyUrl } from "./public-url";
 import { canIssueCertificate, runOnboarding, scheduleOnboarding, verifyUnsubscribe } from "./engagement";
@@ -109,6 +109,7 @@ async function signInLinks(
   store: MemoryStore,
   user: { id: string; email: string; name: string; loginNonce?: string; passwordNonce?: string },
   ttl = FIRST_ACCESS_MS,
+  locale: "he" | "ar" = "he",
 ) {
   if (!user.loginNonce) await store.rotateNonce(user.id, "login");
   if (!user.passwordNonce) await store.rotateNonce(user.id, "password");
@@ -116,8 +117,8 @@ async function signInLinks(
   const loginToken = magicToken({ email: fresh.email, purpose: "login", nonce: fresh.loginNonce || "" }, Date.now(), ttl);
   const passwordToken = magicToken({ email: fresh.email, purpose: "password", nonce: fresh.passwordNonce || "" }, Date.now(), ttl);
   return {
-    loginUrl: academyUrl(`/magic?token=${encodeURIComponent(loginToken)}`),
-    passwordUrl: academyUrl(`/set-password?token=${encodeURIComponent(passwordToken)}`),
+    loginUrl: academyUrl(`/magic?token=${encodeURIComponent(loginToken)}`, locale),
+    passwordUrl: academyUrl(`/set-password?token=${encodeURIComponent(passwordToken)}`, locale),
   };
 }
 
@@ -175,11 +176,25 @@ async function grantPaid(store: MemoryStore, orderId: string, providerRef: strin
     if (user) {
       const titles = result.order.items.map((item) => item.title);
       const learnSlug = result.order.courseSlugs.find((slug) => !isPaymentTest(slug)) || "";
+      const locale = result.order.locale === "ar" ? "ar" : "he";
       const claimed = await store.claimSentMail(result.order.id, "purchase");
       if (claimed) {
         try {
-          const links = await signInLinks(store, user);
-          const message = purchaseEmail({
+          const links = await signInLinks(store, user, FIRST_ACCESS_MS, locale);
+          const message = locale === "ar"
+            ? purchaseEmailAr({
+                name: user.name,
+                email: user.email,
+                titles,
+                totalAed: result.order.totalAed ?? result.order.totalIls,
+                orderId: result.order.id,
+                accessUntil: result.order.paidAt ? accessExpiry(result.order.paidAt) : "",
+                learnUrl: academyUrl(`/learn/ai-agents/${learnSlug || "chat-vs-agent"}`, "ar"),
+                loginUrl: links.loginUrl,
+                passwordUrl: links.passwordUrl,
+                termsUrl: academyUrl("/legal/terms", "ar"),
+              })
+            : purchaseEmail({
             name: user.name,
             email: user.email,
             titles,
@@ -188,7 +203,7 @@ async function grantPaid(store: MemoryStore, orderId: string, providerRef: strin
             accessUntil: result.order.paidAt ? accessExpiry(result.order.paidAt) : "",
             chargeInAed: result.order.provider === "ziina" || result.order.chargeCurrency === "AED",
             learnUrl: learnSlug ? academyUrl(`/learn/${learnSlug}`) : academyUrl("/account"),
-            learnLabel: learnSlug ? "מתחילים ללמוד" : "לאזור האישי",
+            learnLabel: learnSlug ? "מתחילים ללמוד" : "לאזור האיشي",
             loginUrl: links.loginUrl,
             passwordUrl: links.passwordUrl,
             refundUrl: academyUrl("/legal/refund"),
@@ -200,7 +215,7 @@ async function grantPaid(store: MemoryStore, orderId: string, providerRef: strin
             academyLog("email.failed", { orderId: result.order.id, kind: "purchase", reason: "skipped" });
           } else {
             academyLog("email.sent", { orderId: result.order.id, kind: "purchase" });
-            if (!result.order.courseSlugs.every(isPaymentTest)) await scheduleOnboarding(store, user);
+            if (locale === "he" && !result.order.courseSlugs.every(isPaymentTest)) await scheduleOnboarding(store, user);
           }
         } catch {
           await store.releaseSentMail(result.order.id, "purchase");
@@ -450,6 +465,7 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
           fbp: String(body.fbp || "").slice(0, 200),
           fbc: String(body.fbc || "").slice(0, 200),
           upsell: body.upsell === true,
+          locale: body.locale === "ar" ? "ar" : "he",
         });
         const start = await startCheckout(created.order, request.url);
         await store.setPaymentDraft(created.order.id, {
@@ -479,7 +495,7 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
           orderId: created.order.id,
           eventId: created.order.eventId,
           totalIls: created.order.totalIls,
-          currency: "ILS",
+          currency: created.order.currency,
           installments: created.order.installments,
           installmentLabel: formatInstallmentPlan(
             planInstallments(created.order.totalIls, created.order.installments),
@@ -495,7 +511,8 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
           message === "stripe-not-configured" ||
           message === "ziina-not-configured" ||
           message === "ziina-rate-missing" ||
-          message === "ziina-amount"
+          message === "ziina-amount" ||
+          message === "price-unset"
         ) {
           const error =
             message === "ziina-rate-missing"
