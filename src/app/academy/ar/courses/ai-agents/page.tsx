@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CourseTrailer } from "@/components/academy/trailer";
-import { arAgentsCourse } from "@/lib/academy/content/ar/ai-agents/load";
+import { arAiAgentsCourse } from "@/lib/academy/content/ar/ai-agents/course";
 import { lessonMedia } from "@/lib/academy/video";
 import { coverUrlFor } from "@/lib/academy/cover";
 import { AR_AGENTS } from "@/lib/academy/ar/copy";
 import { arPriceLabel, AR_AI_AGENTS_PRICE_AED } from "@/lib/academy/ar/pricing";
+import { site } from "@/lib/site";
+
+function siteLine() {
+  return `${site.email} ${site.phone}`;
+}
 
 export const metadata: Metadata = {
   title: "وكيل واتساب",
@@ -14,7 +19,7 @@ export const metadata: Metadata = {
 };
 
 export default function ArabicAgentsPage() {
-  const course = arAgentsCourse();
+  const course = arAiAgentsCourse;
   const cover = coverUrlFor("ai-agents");
   const trailer = lessonMedia("ai-agents", "chat-vs-agent");
   const buy = "/academy/ar/checkout?course=ai-agents";
@@ -22,7 +27,7 @@ export default function ArabicAgentsPage() {
   return (
     <main className="academy-sales">
       <section>
-        {trailer ? <CourseTrailer videoUrl={trailer.videoUrl} poster={cover} title={AR_AGENTS.headline} /> : null}
+        {trailer ? <CourseTrailer videoUrl={trailer.videoUrl} poster={cover} title={AR_AGENTS.headline} playLabel="تشغيل المعاينة" labelPrefix="معاينة" /> : null}
         <p className="mt-4 max-w-2xl leading-7">{AR_AGENTS.beo}</p>
         <p className="academy-kicker mt-6">{AR_AGENTS.kicker}</p>
         <h1 className="mt-3 text-4xl font-semibold leading-tight md:text-5xl">{AR_AGENTS.headline}</h1>
@@ -30,9 +35,13 @@ export default function ArabicAgentsPage() {
         <p className="mt-4 max-w-2xl text-lg leading-8">{AR_AGENTS.subline}</p>
         <p className="mt-3 max-w-2xl text-lg font-semibold leading-8">{AR_AGENTS.control}</p>
         <p className="mt-2 text-sm text-muted">{AR_AGENTS.lessonsMeta}</p>
-        <p className="mt-3 text-4xl font-semibold">{arPriceLabel(AR_AI_AGENTS_PRICE_AED)}</p>
-        <p className="mt-2 leading-7">{AR_AGENTS.pricePending}</p>
+        <p className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="text-4xl font-semibold">{arPriceLabel(AR_AI_AGENTS_PRICE_AED)}</span>
+          <span className="leading-7">{AR_AGENTS.priceVat}</span>
+        </p>
         <p className="mt-2 font-semibold">{AR_AGENTS.accessLine}</p>
+        <p className="mt-4 max-w-2xl leading-8">{AR_AGENTS.cancelPolicy}</p>
+        <p className="mt-3 text-sm leading-6">{AR_AGENTS.sellerLine}. {siteLine()}</p>
         <p className="mt-2 text-sm text-muted">{AR_AGENTS.payNote}</p>
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
           <Link className="academy-btn" href={buy}>{AR_AGENTS.buy}</Link>
@@ -59,25 +68,22 @@ export default function ArabicAgentsPage() {
       <section className="mt-12">
         <h2 className="text-3xl font-semibold">{AR_AGENTS.outlineTitle}</h2>
         <div className="mt-4 space-y-3">
-          {course.modules.map((module, index) => {
-            const benefit = AR_AGENTS.modules.find((item) => item.slug === module.slug);
-            return (
+          {course.modules.map((module, index) => (
               <details key={module.slug} className="academy-card">
                 <summary className="cursor-pointer text-lg font-semibold">
-                  {String(index + 1).padStart(2, "0")} {benefit?.title || AR_AGENTS.comingSoon}
+                  {String(index + 1).padStart(2, "0")} {module.title}
                 </summary>
-                <p className="mt-3 text-muted">{benefit?.summary}</p>
+                <p className="mt-3 text-muted">{module.summary}</p>
                 <ul className="mt-3 space-y-2">
                   {module.lessons.map((lesson) => (
                     <li key={lesson.slug} className="flex justify-between gap-3 border-t border-line py-2">
-                      <Link href={`/academy/ar/learn/ai-agents/${lesson.slug}`}>{lesson.title.trim() || AR_AGENTS.comingSoon}</Link>
-                      <span className="text-sm text-muted">{lesson.slug === "chat-vs-agent" ? "مفتوح" : "للمشتركين"}</span>
+                      <Link href={`/academy/ar/learn/ai-agents/${lesson.slug}`}>{lesson.title}</Link>
+                      <span className="text-sm text-muted">{lesson.preview ? "مفتوح" : "للمشتركين"}</span>
                     </li>
                   ))}
                 </ul>
               </details>
-            );
-          })}
+            ))}
         </div>
       </section>
 

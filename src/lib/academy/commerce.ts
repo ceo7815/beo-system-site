@@ -132,6 +132,7 @@ export async function createPendingOrder(
     idempotencyKey?: string;
     installments?: number;
     termsAcceptedAt?: string | null;
+    termsVersion?: string | null;
     marketingOptIn?: boolean;
     metaConsent?: boolean;
     phone?: string;
@@ -191,6 +192,7 @@ export async function createPendingOrder(
     installmentIls: plan.perIls,
     firstInstallmentIls: plan.firstIls,
     termsAcceptedAt: input.termsAcceptedAt ?? null,
+    termsVersion: input.termsVersion ?? null,
     marketingOptIn: Boolean(input.marketingOptIn),
     metaConsent: Boolean(input.metaConsent),
     phone: input.phone || "",

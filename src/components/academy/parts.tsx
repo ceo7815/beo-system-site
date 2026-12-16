@@ -27,7 +27,15 @@ export function PriceTag({
   );
 }
 
-export function Blocks({ blocks }: { blocks: Block[] }) {
+export function Blocks({
+  blocks,
+  copyLabel = "העתקת ההנחיה",
+  copiedLabel = "הועתק",
+}: {
+  blocks: Block[];
+  copyLabel?: string;
+  copiedLabel?: string;
+}) {
   return (
     <div className="space-y-4 text-base leading-8">
       {blocks.map((block, index) => {
@@ -68,13 +76,13 @@ export function Blocks({ blocks }: { blocks: Block[] }) {
             </aside>
           );
         }
-        return <PromptBlock key={index} title={block.title} body={block.body} />;
+        return <PromptBlock key={index} title={block.title} body={block.body} copyLabel={copyLabel} copiedLabel={copiedLabel} />;
       })}
     </div>
   );
 }
 
-function PromptBlock({ title, body }: { title: string; body: string }) {
+function PromptBlock({ title, body, copyLabel, copiedLabel }: { title: string; body: string; copyLabel: string; copiedLabel: string }) {
   const [done, setDone] = useState(false);
   return (
     <div>
@@ -89,7 +97,7 @@ function PromptBlock({ title, body }: { title: string; body: string }) {
             window.setTimeout(() => setDone(false), 1400);
           }}
         >
-          {done ? "הועתק" : "העתקת ההנחיה"}
+          {done ? copiedLabel : copyLabel}
         </button>
       </div>
       <pre className="academy-prompt" dir="rtl">

@@ -1,9 +1,13 @@
+"use client";
+
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { AuthLinks } from "@/components/academy/client";
 import { LogoMark } from "@/components/brand/logo-mark";
 
 export function AcademyFrame({ children }: { children: ReactNode }) {
+  if ((usePathname() || "").startsWith("/academy/ar")) return children;
   return (
     <div className="academy-frame">
       <nav className="academy-nav" aria-label="אקדמיה">

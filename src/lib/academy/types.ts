@@ -148,6 +148,7 @@ export type Order = {
   installmentIls: number;
   firstInstallmentIls: number;
   termsAcceptedAt: string | null;
+  termsVersion: string | null;
   marketingOptIn: boolean;
   invoiceUrl: string | null;
   invoiceProvider: string | null;

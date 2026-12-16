@@ -7,8 +7,8 @@ import { CookieBar } from "@/components/layout/cookie-bar";
 import { GaAnalytics } from "@/components/analytics/ga";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
-import { JsonLd } from "@/components/seo/json-ld";
-import { ogImage, organizationGraph, seo } from "@/lib/seo";
+import { SiteJsonLd } from "@/components/seo/site-json-ld";
+import { ogImage, seo } from "@/lib/seo";
 import { absUrl, site } from "@/lib/site";
 import { LOGO_HEADER_SIZES, logoSrcSet } from "@/lib/logo-mark";
 import "./globals.css";
@@ -117,7 +117,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         />
       </head>
       <body className="min-h-full bg-bg font-sans text-fg">
-        <JsonLd data={organizationGraph()} />
+        <SiteJsonLd />
         <I18nProvider>
           <A11yProvider>
             <A11ySkip />

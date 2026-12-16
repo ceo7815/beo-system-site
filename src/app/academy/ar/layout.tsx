@@ -1,6 +1,26 @@
-import type { ReactNode } from "react";
+import type { Metadata, ReactNode } from "next";
 import { Noto_Sans_Arabic } from "next/font/google";
 import Link from "next/link";
+import { AR_AGENTS } from "@/lib/academy/ar/copy";
+import { site } from "@/lib/site";
+
+export const metadata: Metadata = {
+  title: { default: `${AR_AGENTS.headline} | Beo Systems`, template: "%s | Beo Systems" },
+  description: AR_AGENTS.subline,
+  keywords: ["Beo Systems", "واتساب"],
+  openGraph: {
+    title: AR_AGENTS.headline,
+    description: AR_AGENTS.subline,
+    locale: "ar_SA",
+    siteName: "Beo Systems",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: AR_AGENTS.headline,
+    description: AR_AGENTS.subline,
+  },
+};
 
 const arabic = Noto_Sans_Arabic({
   subsets: ["arabic"],
@@ -16,9 +36,20 @@ export default function ArabicAcademyLayout({ children }: { children: ReactNode 
           Beo
         </Link>
         <Link href="/academy/ar/courses/ai-agents">الدورة</Link>
+        <Link href="/academy/ar/account">دوراتي</Link>
         <Link href="/academy/ar/login">دخول</Link>
       </nav>
       {children}
+      <footer className="academy-foot">
+        <p>{AR_AGENTS.sellerLine}</p>
+        <p>{site.email}</p>
+        <p dir="ltr">{site.phone}</p>
+        <p className="mt-3 max-w-3xl leading-7">{AR_AGENTS.cancelPolicy}</p>
+        <p className="mt-2 flex flex-wrap gap-4">
+          <Link href="/academy/ar/legal/terms">{AR_AGENTS.termsTitle}</Link>
+          <Link href="/academy/ar/legal/privacy">{AR_AGENTS.privacyTitle}</Link>
+        </p>
+      </footer>
     </div>
   );
 }

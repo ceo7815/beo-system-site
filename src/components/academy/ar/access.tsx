@@ -24,14 +24,14 @@ export function ArAccess({ purpose }: { purpose: "login" | "password" }) {
     const response = await fetch("/academy/api/auth/redeem", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ token, password: purpose === "password" ? password : undefined }),
+      body: JSON.stringify({ token, locale: "ar", password: purpose === "password" ? password : undefined }),
     });
     if (!response.ok) {
       setError("الرابط غير صالح.");
       setPending(false);
       return;
     }
-    router.push("/academy/ar/courses/ai-agents");
+    router.push("/academy/ar/account");
   }
 
   return (

@@ -1,10 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { verifyPassword, hashPassword, dummyPasswordHash } from "./crypto";
 import { courses, getCourse, toPublicCourse } from "./content";
-import { findLesson, presentLesson, progressSummary, canReadLesson, accessExpiry, entitlementActive, entitlementExpiry, REFUND_WINDOW_MS } from "./access";
+import { findLesson, presentLesson, progressSummary, canReadLesson, accessExpiry, entitlementActive, entitlementExpiry, REFUND_WINDOW_MS, AR_REFUND_WINDOW_MS } from "./access";
 import { gradeQuiz, publicQuestions } from "./grade";
 import { buildQuote, createPendingOrder } from "./commerce";
-import { cancelEmail, magicLinkEmail, purchaseEmail, purchaseEmailAr, sendMail } from "./email";
+import { cancelEmail, magicLinkEmail, purchaseEmail, setPasswordEmail, sendMail } from "./email";
+import { cancelEmailAr, magicLinkEmailAr, purchaseEmailAr, setPasswordEmailAr } from "./ar/emails";
 import { FIRST_ACCESS_MS, magicToken, readMagic } from "./magic";
 import { academyPublicBase, academyUrl } from "./public-url";
 import { canIssueCertificate, runOnboarding, scheduleOnboarding, verifyUnsubscribe } from "./engagement";
@@ -137,6 +138,24 @@ function phoneOk(value: string): boolean {
   return digits.length >= 9 && digits.length <= 15;
 }
 
+async function mailLocale(store: MemoryStore, userId: string, requested: unknown): Promise<"he" | "ar"> {
+  if (requested === "ar") return "ar";
+  if (requested === "he") return "he";
+  const orders = await store.listOrdersForUser(userId);
+  const paid = orders.filter((order) => order.status === "paid");
+  const arabic = paid.some((order) => order.locale === "ar");
+  const hebrew = paid.some((order) => order.locale !== "ar");
+  if (arabic && !hebrew) return "ar";
+  return "he";
+}
+
+function campaignFor(body: Record<string, unknown>, locale: "he" | "ar", courseSlug: string): string {
+  const given = String(body.utmCampaign || "").trim().slice(0, 120);
+  if (given) return given;
+  if (courseSlug === "ai-agents") return locale === "ar" ? "academy_agents_sa_ar" : "academy_agents_il_he";
+  return "";
+}
+
 function emailOk(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
@@ -189,7 +208,8 @@ async function grantPaid(store: MemoryStore, orderId: string, providerRef: strin
                 totalAed: result.order.totalAed ?? result.order.totalIls,
                 orderId: result.order.id,
                 accessUntil: result.order.paidAt ? accessExpiry(result.order.paidAt) : "",
-                learnUrl: academyUrl(`/learn/ai-agents/${learnSlug || "chat-vs-agent"}`, "ar"),
+                learnUrl: academyUrl(learnSlug ? `/learn/${learnSlug}` : "/account", "ar"),
+                accountUrl: academyUrl("/account", "ar"),
                 loginUrl: links.loginUrl,
                 passwordUrl: links.passwordUrl,
                 termsUrl: academyUrl("/legal/terms", "ar"),
@@ -325,8 +345,15 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
       const store = await getStore();
       const user = await store.findUserByEmail(email);
       if (user) {
-        const links = await signInLinks(store, user, 7 * 24 * 60 * 60 * 1000);
-        const message = magicLinkEmail({ name: user.name, url: links.loginUrl });
+        const locale = await mailLocale(store, user.id, body.locale);
+        const links = await signInLinks(store, user, 7 * 24 * 60 * 60 * 1000, locale);
+        const message = body.purpose === "password"
+          ? locale === "ar"
+            ? setPasswordEmailAr({ name: user.name, url: links.passwordUrl })
+            : setPasswordEmail({ name: user.name, url: links.passwordUrl })
+          : locale === "ar"
+            ? magicLinkEmailAr({ name: user.name, url: links.loginUrl })
+            : magicLinkEmail({ name: user.name, url: links.loginUrl });
         message.to = user.email;
         try {
           await sendMail(message);
@@ -347,13 +374,15 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
       if (claims.purpose === "login") {
         if (!user.loginNonce || user.loginNonce !== claims.nonce) return json({ error: "הקישור כבר נוצל" }, 400);
         await store.rotateNonce(user.id, "login");
-        return json({ ok: true, next: academyUrl("/account") }, 200, { "set-cookie": await sessionCookie(store, user.id) });
+        const nextLocale = body.locale === "ar" ? "ar" : "he";
+        return json({ ok: true, next: academyUrl("/account", nextLocale) }, 200, { "set-cookie": await sessionCookie(store, user.id) });
       }
       const password = String(body.password || "");
       if (password.length < 8 || password.length > 200) return json({ error: "הסיסמה צריכה לפחות 8 תווים" }, 400);
       if (!user.passwordNonce || user.passwordNonce !== claims.nonce) return json({ error: "הקישור כבר נוצל" }, 400);
       await store.setPassword(user.id, await hashPassword(password));
-      return json({ ok: true, next: academyUrl("/account") }, 200, { "set-cookie": await sessionCookie(store, user.id) });
+      const nextLocale = body.locale === "ar" ? "ar" : "he";
+      return json({ ok: true, next: academyUrl("/account", nextLocale) }, 200, { "set-cookie": await sessionCookie(store, user.id) });
     }
 
     if (parts[0] === "auth" && parts[1] === "logout" && method === "POST") {
@@ -458,9 +487,10 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
           phone: String(body.phone || user.phone || ""),
           utmSource: String(body.utmSource || "").slice(0, 120),
           utmMedium: String(body.utmMedium || "").slice(0, 120),
-          utmCampaign: String(body.utmCampaign || "").slice(0, 120),
+          utmCampaign: campaignFor(body, body.locale === "ar" ? "ar" : "he", stringOrNull(body.courseSlug) || ""),
           utmContent: String(body.utmContent || "").slice(0, 120),
           utmTerm: String(body.utmTerm || "").slice(0, 120),
+          termsVersion: typeof body.termsVersion === "string" ? body.termsVersion.slice(0, 80) : null,
           fbclid: String(body.fbclid || "").slice(0, 200),
           fbp: String(body.fbp || "").slice(0, 200),
           fbc: String(body.fbc || "").slice(0, 200),
@@ -558,9 +588,13 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
         .filter((order) => order.status === "paid" && order.paidAt)
         .map((order) => {
           const cancellation = cancellations.find((row) => row.orderId === order.id) ?? null;
-          const within = Date.now() <= Date.parse(order.paidAt || "") + REFUND_WINDOW_MS;
+          const windowMs = order.locale === "ar" ? AR_REFUND_WINDOW_MS : REFUND_WINDOW_MS;
+          const within = Date.now() <= Date.parse(order.paidAt || "") + windowMs;
           return {
             id: order.id,
+            locale: order.locale,
+            currency: order.currency,
+            totalAed: order.totalAed,
             totalIls: order.totalIls,
             paidAt: order.paidAt,
             accessUntil: order.paidAt ? accessExpiry(order.paidAt) : null,
@@ -579,8 +613,25 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
       if (!user) return json({ error: "צריך להתחבר" }, 401);
       const body = await readJson(request);
       try {
-        const cancellation = await store.requestCancellation(user.id, String(body.orderId || ""));
-        const message = cancelEmail({
+        const order = await store.findOrder(String(body.orderId || ""));
+        const arabic = order?.locale === "ar";
+        let allowRefund = true;
+        if (arabic && order) {
+          const rows = await store.listProgress(user.id);
+          allowRefund = !rows.some((row) => order.courseSlugs.includes(row.courseSlug) && row.completed);
+        }
+        const cancellation = await store.requestCancellation(user.id, String(body.orderId || ""), new Date(), {
+          windowMs: arabic ? AR_REFUND_WINDOW_MS : REFUND_WINDOW_MS,
+          allowRefund,
+        });
+        const message = arabic
+          ? cancelEmailAr({
+              name: user.name,
+              orderId: cancellation.orderId,
+              accepted: cancellation.status === "accepted",
+              refundBy: cancellation.refundBy,
+            })
+          : cancelEmail({
           name: user.name,
           orderId: cancellation.orderId,
           accepted: cancellation.status === "accepted",
@@ -592,10 +643,14 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
         } catch {
           /* the request is stored even if mail fails */
         }
+        const arabicOrder = order?.locale === "ar";
         return json({
           cancellation,
-          message:
-            cancellation.status === "accepted"
+          message: arabicOrder
+            ? cancellation.status === "accepted"
+              ? "تم قبول الإلغاء. أُغلق الوصول، ويُعاد المبلغ خلال 7 أيام."
+              : "يمكنك إلغاء الطلب واسترداد المبلغ خلال 7 أيام ما لم يتم فتح الوصول إلى الدورة. بعد فتح الوصول لا يتم الاسترداد، إلا في حال وجود عطل يمنع الوصول."
+            : cancellation.status === "accepted"
               ? "הביטול התקבל. הגישה נסגרה, וההחזר יועבר בתוך 14 יום."
               : "הבקשה נרשמה. חלפו 14 יום מהרכישה, ולכן אין החזר לפי ההבטחה, למעט זכות לפי דין או תקלה.",
         });
@@ -845,8 +900,9 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
         link: String(body.link || "").slice(0, 500),
       });
       const eligible = await canIssueCertificate(store, user.id, course.slug);
+      const courseTitle = body.locale === "ar" && course.slug === "ai-agents" ? "بناء وكلاء الذكاء الاصطناعي" : course.title;
       const certificate = eligible
-        ? await store.addCertificate({ userId: user.id, studentName: user.name, courseSlug: course.slug, courseTitle: course.title })
+        ? await store.addCertificate({ userId: user.id, studentName: user.name, courseSlug: course.slug, courseTitle })
         : await store.findCertificateFor(user.id, course.slug);
       return json({ submission, certificate });
     }
@@ -859,11 +915,13 @@ export async function handleAcademyApi(request: Request): Promise<Response> {
       if (!(await canIssueCertificate(store, user.id, course.slug))) {
         return json({ error: "התעודה נפתחת אחרי כל השיעורים והגשת הפרויקט" }, 403);
       }
+      const body = await readJson(request);
+      const courseTitle = body.locale === "ar" && course.slug === "ai-agents" ? "بناء وكلاء الذكاء الاصطناعي" : course.title;
       const certificate = await store.addCertificate({
         userId: user.id,
         studentName: user.name,
         courseSlug: course.slug,
-        courseTitle: course.title,
+        courseTitle,
       });
       return json({ certificate });
     }

@@ -6,10 +6,14 @@ export function CourseTrailer({
   videoUrl,
   poster,
   title,
+  playLabel = "הפעלת טריילר",
+  labelPrefix = "טריילר",
 }: {
   videoUrl: string;
   poster: string;
   title: string;
+  playLabel?: string;
+  labelPrefix?: string;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [started, setStarted] = useState(false);
@@ -33,11 +37,11 @@ export function CourseTrailer({
         muted
         controls={started}
         src={started ? videoUrl : undefined}
-        aria-label={`טריילר: ${title}`}
+        aria-label={`${labelPrefix}: ${title}`}
       />
       {started ? null : (
         <button type="button" className="academy-trailer-play" onClick={play}>
-          הפעלת טריילר
+          {playLabel}
         </button>
       )}
     </div>

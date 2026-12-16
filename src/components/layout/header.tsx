@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { LogoMark } from "@/components/brand/logo-mark";
 import { LOGO_HEADER_SIZES } from "@/lib/logo-mark";
 import { site } from "@/lib/site";
@@ -9,6 +12,7 @@ import { HudMenu } from "@/components/layout/hud-menu";
 import { ScrollProgress } from "@/components/layout/scroll-progress";
 
 export function Header() {
+  if ((usePathname() || "").startsWith("/academy/ar")) return null;
   return (
     <>
       <div className="pointer-events-none fixed inset-0 z-50">

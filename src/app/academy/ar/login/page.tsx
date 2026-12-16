@@ -20,7 +20,7 @@ export default function ArabicLoginPage() {
       setError("تعذر الدخول. تحققوا من البريد وكلمة المرور.");
       return;
     }
-    window.location.assign("/academy/ar/courses/ai-agents");
+    window.location.assign("/academy/ar/account");
   }
 
   return (
@@ -38,6 +38,36 @@ export default function ArabicLoginPage() {
         {error ? <p className="text-sm">{error}</p> : null}
         <button className="academy-btn w-full" type="submit">{AR_AGENTS.loginButton}</button>
       </form>
+      <button
+        className="academy-btn secondary mt-4 w-full"
+        type="button"
+        onClick={async () => {
+          setError("");
+          const response = await fetch("/academy/api/auth/magic", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ email, locale: "ar" }),
+          });
+          setError(response.ok ? "إذا كان البريد مسجلاً، أُرسل رابط الدخول." : "تعذر إرسال الرابط.");
+        }}
+      >
+        إرسال رابط الدخول
+      </button>
+      <button
+        className="academy-btn secondary mt-3 w-full"
+        type="button"
+        onClick={async () => {
+          setError("");
+          const response = await fetch("/academy/api/auth/magic", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ email, locale: "ar", purpose: "password" }),
+          });
+          setError(response.ok ? "إذا كان البريد مسجلاً، أُرسل رابط كلمة المرور." : "تعذر إرسال الرابط.");
+        }}
+      >
+        إرسال رابط كلمة المرور
+      </button>
     </main>
   );
 }

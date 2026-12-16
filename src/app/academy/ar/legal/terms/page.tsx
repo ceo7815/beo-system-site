@@ -10,6 +10,8 @@ export default function ArabicTermsPage() {
       <ul className="mt-4 space-y-3 leading-8">
         {AR_AGENTS.terms.map((line) => <li key={line}>{line}</li>)}
       </ul>
+      <p className="mt-6 leading-8">{AR_AGENTS.cancelPolicy}</p>
+      <p className="mt-4">{AR_AGENTS.sellerLine}</p>
     </main>
   );
 }

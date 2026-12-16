@@ -3,26 +3,28 @@
 import Link from "next/link";
 import { useState } from "react";
 import { CourseCover } from "@/components/academy/cover";
-import { coverAlt } from "@/lib/academy/cover";
 import { coverUrlFor } from "@/lib/academy/cover";
 import { AR_AGENTS } from "@/lib/academy/ar/copy";
 import { AR_AI_AGENTS_PRICE_AED, arPriceLabel } from "@/lib/academy/ar/pricing";
+import { site } from "@/lib/site";
 
 export function ArCheckout() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [message, setMessage] = useState("");
+  const [agreed, setAgreed] = useState(false);
   const price = AR_AI_AGENTS_PRICE_AED;
   const cover = coverUrlFor("ai-agents");
 
   async function pay(event: React.FormEvent) {
     event.preventDefault();
     setMessage("");
-    if (price == null) {
+    if (!agreed) {
       setMessage(AR_AGENTS.payPending);
       return;
     }
+    const params = new URLSearchParams(window.location.search);
     const response = await fetch("/academy/api/checkout", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -33,7 +35,13 @@ export function ArCheckout() {
         email,
         phone,
         termsAccepted: true,
+        termsVersion: AR_AGENTS.termsVersion,
         installments: 1,
+        utmSource: params.get("utm_source") || "",
+        utmMedium: params.get("utm_medium") || "",
+        utmCampaign: params.get("utm_campaign") || "",
+        utmContent: params.get("utm_content") || "",
+        utmTerm: params.get("utm_term") || "",
       }),
     });
     const data = (await response.json().catch(() => ({}))) as { redirectUrl?: string; error?: string };
@@ -47,13 +55,17 @@ export function ArCheckout() {
   return (
     <main className="academy-ar-checkout mx-auto grid max-w-5xl gap-6 lg:grid-cols-2">
       <article className="academy-card">
-        <CourseCover src={cover} alt={coverAlt(AR_AGENTS.headline)} />
+        <CourseCover src={cover} alt={AR_AGENTS.headline} />
         <h2 className="text-2xl font-semibold">{AR_AGENTS.headline}</h2>
         <p className="mt-2 leading-7">{AR_AGENTS.subline}</p>
         <p className="mt-2 text-sm text-muted">{AR_AGENTS.lessonsMeta}</p>
-        <p className="mt-4 text-4xl font-semibold">{arPriceLabel(price)}</p>
-        <p className="mt-2 text-sm leading-6 text-muted">{AR_AGENTS.pricePending}</p>
+        <p className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="text-4xl font-semibold">{arPriceLabel(price)}</span>
+          <span className="text-sm leading-6 text-muted">{AR_AGENTS.priceVat}</span>
+        </p>
         <p className="mt-2 font-semibold">{AR_AGENTS.accessLine}</p>
+        <p className="mt-3 leading-7">{AR_AGENTS.cancelPolicy}</p>
+        <p className="mt-3 text-sm leading-6">{AR_AGENTS.sellerLine}. {site.email}. <span dir="ltr">{site.phone}</span></p>
       </article>
       <section>
         <p className="text-sm text-muted">{AR_AGENTS.steps}</p>
@@ -75,13 +87,21 @@ export function ArCheckout() {
             <input required type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full rounded-2xl border border-line px-4 py-3 font-normal" dir="ltr" />
             <span className="mt-1 block text-xs font-normal text-muted">{AR_AGENTS.phoneHint}</span>
           </label>
+          <p className="text-sm leading-7">{AR_AGENTS.cancelPolicy}</p>
+          <p className="text-sm leading-7">{AR_AGENTS.payConsent}</p>
+          <label className="flex items-start gap-2 text-sm leading-6">
+            <input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
+            <span>
+              {AR_AGENTS.termsAgree}{" "}
+              <Link href="/academy/ar/legal/terms">{AR_AGENTS.termsTitle}</Link>
+            </span>
+          </label>
           {message ? <p className="text-sm leading-6">{message}</p> : null}
-          <p className="text-sm leading-6 text-muted">{AR_AGENTS.previewPay}</p>
-          <button className="academy-btn w-full text-lg" type="submit" disabled={price == null}>
-            {price == null ? AR_AGENTS.payPending : `${AR_AGENTS.pay} · ${arPriceLabel(price)}`}
+          <button className="academy-btn w-full text-lg" type="submit" disabled={!agreed}>
+            {`${AR_AGENTS.pay} ${arPriceLabel(price)}`}
           </button>
           <p className="text-xs leading-5 text-muted">{AR_AGENTS.trust}</p>
-          <p className="text-xs leading-5 text-muted">{AR_AGENTS.seller}. {AR_AGENTS.contact}</p>
+          <p className="text-xs leading-5 text-muted">{AR_AGENTS.sellerLine}. {site.email}. <span dir="ltr">{site.phone}</span></p>
           <p className="text-xs">
             <Link href="/academy/ar/legal/terms">{AR_AGENTS.termsTitle}</Link>
           </p>

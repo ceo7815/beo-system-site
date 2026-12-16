@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { LogoMark } from "@/components/brand/logo-mark";
 import { LOGO_FOOTER_SIZES } from "@/lib/logo-mark";
 import { site } from "@/lib/site";
@@ -12,6 +13,7 @@ const LEGAL_ENTITY_LINE =
 
 export function Footer() {
   const { lang, t } = useI18n();
+  if ((usePathname() || "").startsWith("/academy/ar")) return null;
 
   return (
     <footer className="site-footer" dir="ltr">

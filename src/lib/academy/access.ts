@@ -3,6 +3,7 @@ import { lessonMedia } from "./video";
 
 export const ACCESS_MS = 365 * 24 * 60 * 60 * 1000;
 export const REFUND_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
+export const AR_REFUND_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 export const ACCESS_LABEL = "הגישה נפתחת ל 12 חודשים מיום הרכישה.";
 
 export function accessExpiry(fromIso: string): string {
