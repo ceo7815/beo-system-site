@@ -1,8 +1,10 @@
 import type { Bundle, Coupon, OrderItem, Quote } from "./types";
 
+export const AED_CHARGE_LINE = "החיוב בפועל הוא בדירהם (AED) לפי שער היום, דרך Ziina, בכרטיס או ב Apple Pay.";
+
 export function aedChargeNote(amountIls: number): string {
   void amountIls;
-  return "הכרטיס יחויב בדירהם (AED) לפי השער של היום.";
+  return AED_CHARGE_LINE;
 }
 
 export function formatIls(amount: number): string {

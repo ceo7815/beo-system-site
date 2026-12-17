@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CourseCover } from "@/components/academy/cover";
 import { coverUrlFor } from "@/lib/academy/cover";
 import { AR_AGENTS } from "@/lib/academy/ar/copy";
 import { AR_AI_AGENTS_PRICE_AED, arPriceLabel } from "@/lib/academy/ar/pricing";
 import { site } from "@/lib/site";
-import { ArPolicyMark, ArWhatsAppLink } from "@/components/academy/ar/policy";
+import { ArWhatsAppLink } from "@/components/academy/ar/policy";
 import { trackBrowser } from "@/components/academy/client";
 
 export function ArCheckout() {
@@ -16,6 +16,8 @@ export function ArCheckout() {
   const [phone, setPhone] = useState("");
   const [message, setMessage] = useState("");
   const [agreed, setAgreed] = useState(false);
+  const [termsError, setTermsError] = useState(false);
+  const termsRef = useRef<HTMLDivElement>(null);
   const [fields, setFields] = useState<{ name?: string; email?: string; phone?: string }>({});
   const price = AR_AI_AGENTS_PRICE_AED;
   const cover = coverUrlFor("ai-agents");
@@ -23,6 +25,11 @@ export function ArCheckout() {
   async function pay(event: React.FormEvent) {
     event.preventDefault();
     setMessage("");
+    if (!agreed) {
+      setTermsError(true);
+      termsRef.current?.scrollIntoView({ block: "center" });
+      return;
+    }
     const next: { name?: string; email?: string; phone?: string } = {};
     if (name.trim().length < 2) next.name = "اكتبوا الاسم الكامل";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) next.email = "البريد غير صالح";
@@ -74,7 +81,7 @@ export function ArCheckout() {
         <p className="mt-4 text-4xl font-semibold">{arPriceLabel(price)}</p>
         <p className="mt-1 text-xs leading-5 text-muted">{AR_AGENTS.priceVat}</p>
         <p className="mt-2 font-semibold">{AR_AGENTS.accessLine}</p>
-        <ArPolicyMark />
+        <p className="mt-3 text-sm leading-7">{AR_AGENTS.policyShort}</p>
         <p className="mt-3 text-sm leading-6">{AR_AGENTS.sellerLine}. {site.email}. <ArWhatsAppLink /></p>
       </article>
       </section>
@@ -106,25 +113,35 @@ export function ArCheckout() {
             <span className="mt-1 block font-normal text-xs text-muted">{AR_AGENTS.phoneHint}</span>
             {fields.phone ? <span className="mt-1 block font-normal text-red-700">{fields.phone}</span> : null}
           </label>
-          <ArPolicyMark />
           <p className="text-sm leading-7">{AR_AGENTS.payConsent}</p>
-          <label className="flex items-start gap-2 text-sm leading-6">
-            <input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
-            <span>
-              {AR_AGENTS.termsAgree}{" "}
-              <Link href="/academy/ar/legal/terms">{AR_AGENTS.termsTitle}</Link>
-            </span>
-          </label>
+          <div ref={termsRef} className={termsError ? "academy-terms is-error" : "academy-terms"}>
+            <label className="academy-terms-label">
+              <input
+                type="checkbox"
+                className="academy-terms-check"
+                checked={agreed}
+                onChange={(event) => {
+                  setAgreed(event.target.checked);
+                  if (event.target.checked) setTermsError(false);
+                }}
+              />
+              <span>
+                {AR_AGENTS.termsAgree}{" "}
+                <Link href="/academy/ar/legal/terms">{AR_AGENTS.termsTitle}</Link>
+              </span>
+            </label>
+            {termsError ? <p className="mt-1 text-sm text-red-700">{AR_AGENTS.termsNeeded}</p> : null}
+          </div>
           {message ? (
             <div className="academy-alert" role="alert">
               <p>{message}</p>
             </div>
           ) : null}
-          <button className="academy-btn w-full text-lg" type="submit" disabled={!agreed}>
+          <button className="academy-btn w-full text-lg" type="submit">
             {`${AR_AGENTS.pay} · ${arPriceLabel(price)}`}
           </button>
           <p className="text-xs leading-5 text-muted">🔒 {AR_AGENTS.trust}</p>
-          <p className="text-xs leading-5 text-muted">{AR_AGENTS.cancelPolicy} {AR_AGENTS.sellerLine}. <ArWhatsAppLink /></p>
+          <p className="text-xs leading-5 text-muted">{AR_AGENTS.sellerLine}. {site.email}. <ArWhatsAppLink /></p>
           <p className="text-xs leading-5">
             <Link href="/academy/ar/legal/terms">{AR_AGENTS.termsTitle}</Link>
             {" · "}
@@ -134,7 +151,7 @@ export function ArCheckout() {
         <section className="mt-6 space-y-2">
           {[
             ["متى يُفتح الوصول؟", "فور تأكيد الدفع. تدخلون الدرس الأول من الصفحة التالية."],
-            ["كيف يُسترد المبلغ؟", `${AR_AGENTS.cancelPolicy} للكتابة: ${site.email}.`],
+            ["كيف يتم الاسترداد؟", `${AR_AGENTS.cancelPolicy} للكتابة: ${site.email}.`],
             ["كيف يتم التحصيل؟", "يُحصَّل المبلغ بالدرهم الإماراتي عبر Ziina. السعر المعروض 519 د.إ، والسعر شامل ضريبة القيمة المضافة."],
           ].map(([q, a]) => (
             <details key={q} className="academy-card">

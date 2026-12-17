@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { LogoMark } from "@/components/brand/logo-mark";
 import { LOGO_HEADER_SIZES } from "@/lib/logo-mark";
 import { site } from "@/lib/site";
+import { ACADEMY_WHATSAPP_HREF } from "@/lib/academy/contact";
 import { LangToggle } from "@/components/layout/lang-toggle";
 import { TalkButton } from "@/components/layout/talk-button";
 import { SocialRail } from "@/components/layout/social-rail";
@@ -12,7 +13,9 @@ import { HudMenu } from "@/components/layout/hud-menu";
 import { ScrollProgress } from "@/components/layout/scroll-progress";
 
 export function Header() {
-  const arabic = (usePathname() || "").startsWith("/academy/ar");
+  const path = usePathname() || "";
+  const arabic = path.startsWith("/academy/ar");
+  const academy = path.startsWith("/academy");
   return (
     <>
       <div className="pointer-events-none fixed inset-0 z-50">
@@ -34,7 +37,7 @@ export function Header() {
             />
           </Link>
           <div className="hud-slate pointer-events-auto">
-            <TalkButton label={arabic ? "واتساب" : undefined} href={arabic ? "https://wa.me/33632519053" : undefined} />
+            <TalkButton label={arabic ? "واتساب" : undefined} href={academy ? ACADEMY_WHATSAPP_HREF : undefined} />
             <LangToggle />
             <HudMenu />
           </div>

@@ -13,7 +13,7 @@ import {
 
 export function CookieBar() {
   const { t } = useI18n();
-  const arabic = (usePathname() || "").startsWith("/academy/ar");
+  const academy = (usePathname() || "").startsWith("/academy");
   const [visible, setVisible] = useState(false);
   const [open, setOpen] = useState(false);
   const [prefs, setPrefs] = useState<CookieConsent>(cookieDefaults);
@@ -27,7 +27,7 @@ export function CookieBar() {
     setVisible(false);
   }
 
-  if (arabic || !visible) return null;
+  if (academy || !visible) return null;
 
   const rows = [
     {

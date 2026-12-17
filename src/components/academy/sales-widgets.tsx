@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { api, ils } from "@/components/academy/client";
+import { AED_CHARGE_LINE } from "@/lib/academy/money";
 import { GuaranteeMark } from "@/components/academy/guarantee";
-import { ArPolicyMark } from "@/components/academy/ar/policy";
 import { PrivacyNotice } from "@/components/academy/privacy-notice";
 
 export function PreviewLeadForm({ courseSlug, locale = "he" }: { courseSlug: string; locale?: "he" | "ar" }) {
@@ -49,10 +49,10 @@ export function StickyBuy({ href, priceIls, plan, guarantee = false, locale = "h
   return (
     <div className="academy-sticky-cta">
       {guarantee && !arabic ? <GuaranteeMark /> : null}
-      {arabic && policy ? <ArPolicyMark /> : null}
       <div className="flex w-full items-center justify-between gap-3">
         <div>
           <p className="font-semibold">{arabic ? priceLabel : ils(priceIls)}</p>
+          <p className="text-xs leading-5 text-muted">{arabic ? policy : AED_CHARGE_LINE}</p>
           <p className="text-xs text-muted">{plan}</p>
         </div>
         <Link className="academy-btn" href={href}>

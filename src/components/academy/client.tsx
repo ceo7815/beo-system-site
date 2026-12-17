@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ACCESS_LABEL } from "@/lib/academy/access";
-import { aedChargeNote, formatIls } from "@/lib/academy/money";
+import { writeCookieConsent } from "@/lib/cookies";
+import { AED_CHARGE_LINE, aedChargeNote, formatIls } from "@/lib/academy/money";
 import { PriceTag } from "@/components/academy/parts";
 
 export type ApiUser = { id: string; email: string; name: string; role: "student" | "admin" };
@@ -77,22 +78,27 @@ export function AcademyConsent() {
   if (!ready || choice) return null;
   function choose(value: "yes" | "no") {
     window.localStorage.setItem(CONSENT_KEY, value);
+    writeCookieConsent(
+      value === "yes"
+        ? { necessary: true, preferences: true, analytics: true, marketing: true }
+        : { necessary: true, preferences: false, analytics: false, marketing: false },
+    );
     setChoice(value);
     if (value === "yes") window.dispatchEvent(new Event("academy-meta-consent"));
   }
   return (
-    <div className="academy-consent" role="dialog" aria-label={arabic ? "ملفات القياس" : "עוגיות מדידה"}>
-      <p className="leading-7">
+    <div className="academy-consent" role="dialog" aria-label={arabic ? "ملفات القياس" : "עוגיות ומדידה"}>
+      <p>
         {arabic
-          ? "ملفات القياس، مثل بكسل Meta، تعمل فقط بعد موافقتكم. ملفات الدخول ضرورية ولا تعتمد على هذا الاختيار."
-          : "עוגיות מדידה, כמו פיקסל של Meta, יופעלו רק אם תאשרו. עוגיות ההתחברות נחוצות ואינן תלויות בבחירה הזו."}
+          ? "ملفات القياس، ومنها بكسل Meta، تعمل بعد الموافقة. ملفات الدخول تبقى."
+          : "עוגיות ומדידה, כולל פיקסל של Meta, רק אחרי אישור. עוגיות כניסה נשארות."}
       </p>
-      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+      <div className="academy-consent-actions">
         <button className="academy-btn" type="button" onClick={() => choose("yes")}>
-          {arabic ? "الموافقة على القياس" : "אישור מדידה"}
+          {arabic ? "موافقة" : "אישור"}
         </button>
         <button className="academy-btn secondary" type="button" onClick={() => choose("no")}>
-          {arabic ? "بدون قياس" : "בלי מדידה"}
+          {arabic ? "رفض" : "בלי מדידה"}
         </button>
       </div>
     </div>
@@ -204,7 +210,12 @@ export function LivePrice({
       if (match) setPrice({ priceIls: match.priceIls, compareAtIls: match.compareAtIls });
     });
   }, [slug]);
-  return <PriceTag priceIls={price.priceIls} compareAtIls={price.compareAtIls} size={size} />;
+  return (
+    <div>
+      <PriceTag priceIls={price.priceIls} compareAtIls={price.compareAtIls} size={size} />
+      <p className="mt-1 text-sm leading-6 text-muted">{AED_CHARGE_LINE}</p>
+    </div>
+  );
 }
 
 export function ils(amount: number) {

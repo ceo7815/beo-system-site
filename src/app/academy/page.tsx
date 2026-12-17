@@ -8,18 +8,18 @@ import { courses, toPublicCourse } from "@/lib/academy/content";
 import { salesPromise } from "@/lib/academy/sales-copy";
 import { defaultBundles } from "@/lib/academy/defaults";
 import { pageMetadata, breadcrumbJsonLd } from "@/lib/seo";
-import { formatIls } from "@/lib/academy/money";
+import { AED_CHARGE_LINE, formatIls } from "@/lib/academy/money";
 
 const title = "אקדמיה לבינה מלאכותית";
 const description =
-  "אקדמיית ביו סיסטם: שישה קורסים בעברית על שיחה, אוטומציה, סוכנים, תמונות, סרטונים ובניית מוצר. שיעורים כתובים, תרגיל, בוחן ותשלום בשקלים.";
+  "אקדמיית ביו סיסטם: שישה קורסים בעברית על שיחה, אוטומציה, סוכנים, תמונות, סרטונים ובניית מוצר. שיעורים כתובים, תרגיל ובוחן. המחיר מוצג בשקלים והחיוב בדירהם.";
 
 export const metadata: Metadata = pageMetadata({ title, description, path: "/academy" });
 
 const steps = [
   { n: "01", title: "שיעור עם סרטון", body: "כל שיעור כולל סרטון, כתוביות בעברית, טקסט, דוגמה ותרגיל." },
   { n: "02", title: "תרגול ובוחן", body: "בסוף כל מודול יש בוחן שנבדק מיד. התשובות הנכונות נשמרות בחשבון." },
-  { n: "03", title: "רכישה באתר", body: "משלמים בשקלים. אחרי אישור התשלום הקורס נפתח בחשבון, בלי הודעה ידנית." },
+  { n: "03", title: "רכישה באתר", body: "המחיר מוצג בשקלים. החיוב בפועל הוא בדירהם (AED) לפי שער היום, דרך Ziina. אחרי אישור התשלום הקורס נפתח בחשבון." },
   { n: "04", title: "המשך מהשיעור האחרון", body: "ההתקדמות נשמרת. חוזרים לשיעור שבו עצרתם." },
 ];
 
@@ -87,6 +87,7 @@ export default function AcademyHomePage() {
               <h3 className="text-xl font-semibold">{bundle.title}</h3>
               <p className="mt-3 text-muted leading-7">{bundle.description}</p>
               <p className="mt-4 text-2xl font-semibold">{formatIls(bundle.priceIls)}</p>
+              <p className="mt-1 text-sm leading-6 text-muted">{AED_CHARGE_LINE}</p>
               <Link className="academy-btn mt-4 w-full" href={`/academy/checkout?bundle=${bundle.slug}`}>
                 לרכישת החבילה
               </Link>

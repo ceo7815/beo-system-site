@@ -100,7 +100,7 @@ export function ArAccount() {
       </section>
       <section className="mt-10">
         <h2 className="text-2xl font-semibold">إلغاء طلب</h2>
-        <p className="mt-3 leading-8">{AR_AGENTS.cancelPolicy}</p>
+        <p className="mt-3 leading-8">{AR_AGENTS.policyShort}</p>
         {purchases.map((purchase) => (
           <article key={purchase.id} className="academy-card mt-4">
             <p className="font-semibold">{purchase.titles.filter((title) => !/[\u0590-\u05FF]/.test(title)).join(", ") || "وكيل واتساب"}</p>
@@ -116,7 +116,7 @@ export function ArAccount() {
                     body: JSON.stringify({ orderId: purchase.id }),
                   });
                   const data = (await response.json().catch(() => ({}))) as { message?: string };
-                  setNotice(data.message && !/[\u0590-\u05FF]/.test(data.message) ? data.message : AR_AGENTS.cancelPolicy);
+                  setNotice(data.message && !/[\u0590-\u05FF]/.test(data.message) ? data.message : AR_AGENTS.policyShort);
                 }}
               >
                 طلب إلغاء

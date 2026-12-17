@@ -181,7 +181,7 @@ export default async function CourseSalesPage({ params }: { params: Promise<{ sl
         <h2 className="text-3xl font-semibold">שאלות</h2>
         <div className="mt-4 space-y-3">
           {[
-            ["איך משלמים?", "המחיר בשקלים, בתשלום אחד בדף מאובטח של Ziina. Apple Pay מופיע שם."],
+            ["איך משלמים?", "המחיר מוצג בשקלים. החיוב בפועל הוא בדירהם (AED) לפי שער היום, דרך Ziina, בכרטיס או ב Apple Pay."],
             ["לכמה זמן הגישה?", "ל 12 חודשים מיום הרכישה."],
             ["מה קורה אחרי 14 יום?", "אחרי 14 יום מיום הרכישה אין החזר, למעט תקלה או זכות לפי דין. הפרטים בעמוד ההחזר."],
           ].map(([q, a]) => (

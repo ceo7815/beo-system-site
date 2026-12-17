@@ -1,10 +1,9 @@
-import { site } from "@/lib/site";
+export { ACADEMY_WHATSAPP_DISPLAY, ACADEMY_WHATSAPP_HREF } from "../contact";
 
-/** The published number is WhatsApp only. Same digits as site.phone. */
 export function arWhatsAppHref(): string {
-  return `https://wa.me/${site.phone.replace(/\D/g, "")}`;
+  return "https://wa.me/971585094620";
 }
 
 export function arWhatsAppLabel(): string {
-  return `واتساب ${site.phone}`;
+  return "+971 58 509 4620";
 }

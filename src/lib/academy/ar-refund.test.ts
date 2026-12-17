@@ -76,12 +76,19 @@ test("arabic source has the 7 day policy and no Hebrew refund", () => {
   const sales = readFileSync(path.join(root, "app/academy/ar/courses/ai-agents/page.tsx"), "utf8");
   const checkout = readFileSync(path.join(root, "components/academy/ar/checkout.tsx"), "utf8");
   const terms = readFileSync(path.join(root, "app/academy/ar/legal/terms/page.tsx"), "utf8");
-  assert.match(sales, /cancelPolicy/);
+  assert.match(sales, /policyShort/);
+  assert.equal(sales.includes("cancelPolicy"), false);
   assert.match(sales, /priceVat/);
   assert.match(checkout, /priceVat/);
   assert.match(checkout, /payConsent/);
+  assert.match(checkout, /cancelPolicy/);
+  assert.match(checkout, /termsNeeded/);
   assert.match(terms, /cancelPolicy/);
   assert.match(checkout, /academy\/ar\/legal\/terms/);
+  for (const file of [sales, checkout, terms, readFileSync(path.join(root, "lib/academy/ar/emails.ts"), "utf8")]) {
+    assert.equal(file.includes("33632519053"), false, file.slice(0, 40));
+    assert.equal(file.includes("+33"), false);
+  }
 });
 
 test("utm campaign defaults by locale and keeps an explicit value", async () => {
@@ -171,7 +178,17 @@ test("rendered arabic pages keep the policy and drop Hebrew chrome", async () =>
       .replace(/<style[\s\S]*?<\/style>/gi, "")
       .replace(/<script[\s\S]*?<\/script>/gi, "")
       .replace(/<svg[\s\S]*?<\/svg>/gi, "");
-    assert.equal(html.includes(policy), true, route);
+    const needsPolicy = route === "/academy/ar/legal/terms" || route === "/academy/ar/checkout";
+    assert.equal(html.includes(policy), needsPolicy, route);
+    assert.equal(html.includes("33632519053"), false, route);
+    assert.equal(html.includes("+33"), false, route);
+    if (route === "/academy/ar/courses/ai-agents" || route === "/academy/ar/checkout") {
+      assert.equal(html.includes("971585094620"), true, route);
+      assert.equal(html.includes("+971 58 509 4620"), true, route);
+    }
+    if (route === "/academy/ar/courses/ai-agents") {
+      assert.equal(html.includes("ضمان 7 أيام"), true, route);
+    }
     assert.equal(html.includes("449"), false, route);
     assert.equal(hebrew.test(html), false, route);
     assert.equal(visible.includes("14 يوم"), false, route);

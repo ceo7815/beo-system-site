@@ -1,4 +1,5 @@
 import type { MailMessage } from "../email";
+import { ACADEMY_WHATSAPP_DISPLAY, ACADEMY_WHATSAPP_HREF } from "../contact";
 
 const SELLER = "Beo Systems L.L.C";
 const CONTACT = "ceo@beosystem.com";
@@ -56,7 +57,7 @@ export function purchaseEmailAr(input: {
           <p style="margin:0 0 8px">الدخول بالبريد ${escapeHtml(input.email)}.</p>
           <p style="margin:0 0 8px"><a href="${escapeHtml(input.loginUrl)}">رابط الدخول</a>. يُفتح بالزر في الصفحة، ويبقى صالحاً 72 ساعة.</p>
           <p style="margin:0 0 12px"><a href="${escapeHtml(input.passwordUrl)}">اختيار كلمة المرور</a>. هذا الرابط أيضاً صالح 72 ساعة.</p>
-          <p style="margin:0">للدعم: ${CONTACT}. <a href="${escapeHtml(input.termsUrl)}">شروط الشراء</a></p>
+          <p style="margin:0">للدعم: ${CONTACT}. واتساب: <a href="${ACADEMY_WHATSAPP_HREF}"><bdi dir="ltr">${ACADEMY_WHATSAPP_DISPLAY}</bdi></a>. <a href="${escapeHtml(input.termsUrl)}">شروط الشراء</a></p>
         </div>
         <p style="color:#3f3854;font-size:13px;margin:16px 0 0">${SELLER}</p>
       </div>
@@ -72,6 +73,7 @@ export function magicLinkEmailAr(input: { name: string; url: string }): MailMess
       <p>مرحباً ${escapeHtml(input.name)},</p>
       <p><a href="${escapeHtml(input.url)}">دخول إلى الحساب</a></p>
       <p>الرابط يُستخدم مرة واحدة ويبقى صالحاً 7 أيام. إذا لم تطلبوه، تجاهلوا هذه الرسالة.</p>
+      <p>للدعم: ${CONTACT}. واتساب: <a href="${ACADEMY_WHATSAPP_HREF}"><bdi dir="ltr">${ACADEMY_WHATSAPP_DISPLAY}</bdi></a></p>
     </div>`,
     text: `مرحباً ${input.name},\nدخول إلى الحساب: ${input.url}\nالرابط يُستخدم مرة واحدة ويبقى صالحاً 7 أيام.`,
   };
@@ -85,6 +87,7 @@ export function setPasswordEmailAr(input: { name: string; url: string }): MailMe
       <p>مرحباً ${escapeHtml(input.name)},</p>
       <p><a href="${escapeHtml(input.url)}">اختيار كلمة المرور</a></p>
       <p>الرابط يُستخدم مرة واحدة ويبقى صالحاً 7 أيام.</p>
+      <p>للدعم: ${CONTACT}. واتساب: <a href="${ACADEMY_WHATSAPP_HREF}"><bdi dir="ltr">${ACADEMY_WHATSAPP_DISPLAY}</bdi></a></p>
     </div>`,
     text: `مرحباً ${input.name},\nاختيار كلمة المرور: ${input.url}\nالرابط يُستخدم مرة واحدة ويبقى صالحاً 7 أيام.`,
   };
@@ -101,7 +104,7 @@ export function cancelEmailAr(input: { name: string; orderId: string; accepted: 
       <p>مرحباً ${escapeHtml(input.name)},</p>
       <p>وصلنا طلب إلغاء للطلب ${escapeHtml(input.orderId)}.</p>
       <p>${line}</p>
-      <p>${SELLER}</p>
+      <p>${SELLER}. واتساب: <a href="${ACADEMY_WHATSAPP_HREF}"><bdi dir="ltr">${ACADEMY_WHATSAPP_DISPLAY}</bdi></a></p>
     </div>`,
   };
 }

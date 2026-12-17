@@ -213,6 +213,7 @@ body:has(.academy-checkout) .academy-frame {
   line-height: 1.4;
 }
 
+body:has(.academy-root) .cookie-bar,
 body:has(.academy-ar) .site-footer,
 body:has(.academy-ar) .cookie-bar,
 body:has(.academy-ar) .a11y-dock,
@@ -399,8 +400,12 @@ body:has(.academy-checkout) .academy-checkout .academy-cover {
     padding-bottom: 11rem;
   }
 
-  .academy-consent {
-    bottom: 5.75rem;
+  body:has(.academy-sticky-cta) .academy-consent {
+    bottom: calc(6.5rem + env(safe-area-inset-bottom));
+  }
+
+  body:has(.academy-sticky-cta) .academy-sales {
+    padding-bottom: 16rem;
   }
 }
 
@@ -411,19 +416,69 @@ body:has(.academy-checkout) .academy-checkout .academy-cover {
   color: var(--muted);
 }
 
+.academy-cover-fallback {
+  width: 100%;
+  height: 100%;
+  min-height: 8rem;
+  background: #efe8fb;
+}
+
 .academy-consent {
   position: fixed;
-  z-index: 60;
-  inset-inline: 1rem;
-  bottom: 1rem;
-  max-width: 36rem;
+  z-index: 40;
+  inset-inline: 0.75rem;
+  bottom: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  max-width: 42rem;
   margin-inline: auto;
-  padding: 1rem 1.1rem;
+  padding: 0.7rem 0.85rem;
   border: 1px solid var(--line);
-  border-radius: 1.25rem;
+  border-radius: 1rem;
   background: #ffffff;
   color: #1c1430;
-  box-shadow: 0 12px 32px rgba(28, 20, 48, 0.12);
+  box-shadow: 0 8px 24px rgba(28, 20, 48, 0.12);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.academy-consent p {
+  margin: 0;
+  flex: 1 1 14rem;
+}
+
+.academy-consent-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.academy-consent .academy-btn {
+  min-height: 2.75rem;
+  padding-inline: 0.9rem;
+}
+
+.academy-terms-label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.academy-terms-check {
+  width: 1.375rem;
+  height: 1.375rem;
+  flex: none;
+}
+
+.academy-terms.is-error {
+  border-radius: 0.9rem;
+  outline: 2px solid #b91c1c;
+  padding: 0.35rem;
 }
 
 .academy-frame {
