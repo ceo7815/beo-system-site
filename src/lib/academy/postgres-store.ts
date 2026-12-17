@@ -236,12 +236,12 @@ export class PostgresStore extends MemoryStore {
          user_id, status, provider, provider_ref, currency, subtotal_ils, discount_ils, total_ils, coupon_code,
          items, course_slugs, event_id, idempotency_key, installments, installment_ils, first_installment_ils,
          terms_accepted_at, marketing_opt_in, invoice_url, invoice_provider, meta_consent, charge_fils, charge_currency,
-         phone, utm_source, utm_medium, utm_campaign, utm_content, utm_term, fbclid, fbp, fbc
+         phone, utm_source, utm_medium, utm_campaign, utm_content, utm_term, fbclid, fbp, fbc, locale, total_aed, terms_version
        ) values (
-         $1, 'pending', $2, $3, 'ILS', $4, $5, $6, $7,
+         $1, 'pending', $2, $3, $31, $4, $5, $6, $7,
          $8::jsonb, $9, $10, $11, $12, $13, $14,
          $15, $16, $17, $18, $19, $20, $21,
-         $22, $23, $24, $25, $26, $27, $28, $29, $30
+         $22, $23, $24, $25, $26, $27, $28, $29, $30, $32, $33, $34
        ) returning *`,
       [
         input.userId,
@@ -274,6 +274,10 @@ export class PostgresStore extends MemoryStore {
         input.fbclid ?? "",
         input.fbp ?? "",
         input.fbc ?? "",
+        input.currency ?? "ILS",
+        input.locale ?? "he",
+        input.totalAed ?? null,
+        input.termsVersion ?? null,
       ],
     );
     if (!row) throw new Error("postgres-empty");
@@ -388,17 +392,23 @@ export class PostgresStore extends MemoryStore {
     return (await this.rows("select * from academy.entitlements where user_id = $1", [userId])).map(mapEntitlement);
   }
 
-  async requestCancellation(userId: string, orderId: string, now = new Date()): Promise<Cancellation> {
+  async requestCancellation(
+    userId: string,
+    orderId: string,
+    now = new Date(),
+    options?: { windowMs?: number; allowRefund?: boolean },
+  ): Promise<Cancellation> {
     const order = await this.findOrder(orderId);
     if (!order || order.userId !== userId || order.status !== "paid" || !order.paidAt) throw new Error("cancel-not-allowed");
     const existing = await this.one("select * from academy.cancellations where order_id = $1 limit 1", [orderId]);
     if (existing) return mapCancellation(existing);
-    const within = now.getTime() <= Date.parse(order.paidAt) + REFUND_WINDOW_MS;
+    const windowMs = options?.windowMs ?? REFUND_WINDOW_MS;
+    const within = now.getTime() <= Date.parse(order.paidAt) + windowMs && options?.allowRefund !== false;
     const requestedAt = now.toISOString();
     const row = await this.one(
       `insert into academy.cancellations (user_id, order_id, requested_at, status, refund_by, note)
        values ($1, $2, $3, $4, $5, '') returning *`,
-      [userId, orderId, requestedAt, within ? "accepted" : "recorded", within ? new Date(now.getTime() + REFUND_WINDOW_MS).toISOString() : null],
+      [userId, orderId, requestedAt, within ? "accepted" : "recorded", within ? new Date(now.getTime() + windowMs).toISOString() : null],
     );
     if (!row) throw new Error("postgres-empty");
     if (within) {
@@ -744,7 +754,9 @@ function mapOrder(row: Row): Order {
     status: String(row.status) as OrderStatus,
     provider: String(row.provider) as Order["provider"],
     providerRef: String(row.provider_ref || ""),
-    currency: "ILS",
+    currency: row.currency === "AED" ? "AED" : "ILS",
+    locale: row.locale === "ar" ? "ar" : "he",
+    totalAed: row.total_aed == null ? null : Number(row.total_aed),
     subtotalIls: Number(row.subtotal_ils),
     discountIls: Number(row.discount_ils),
     totalIls: Number(row.total_ils),
@@ -757,6 +769,7 @@ function mapOrder(row: Row): Order {
     installmentIls: Number(row.installment_ils || row.total_ils || 0),
     firstInstallmentIls: Number(row.first_installment_ils || row.total_ils || 0),
     termsAcceptedAt: isoOrNull(row.terms_accepted_at),
+    termsVersion: row.terms_version ? String(row.terms_version) : null,
     marketingOptIn: Boolean(row.marketing_opt_in),
     invoiceUrl: row.invoice_url ? String(row.invoice_url) : null,
     invoiceProvider: row.invoice_provider ? String(row.invoice_provider) : null,

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useI18n } from "@/components/providers/i18n-provider";
 import {
   cookieDefaults,
@@ -12,6 +13,7 @@ import {
 
 export function CookieBar() {
   const { t } = useI18n();
+  const academy = (usePathname() || "").startsWith("/academy");
   const [visible, setVisible] = useState(false);
   const [open, setOpen] = useState(false);
   const [prefs, setPrefs] = useState<CookieConsent>(cookieDefaults);
@@ -25,7 +27,7 @@ export function CookieBar() {
     setVisible(false);
   }
 
-  if (!visible) return null;
+  if (academy || !visible) return null;
 
   const rows = [
     {

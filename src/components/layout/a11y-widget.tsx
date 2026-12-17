@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useA11y } from "@/components/providers/a11y-provider";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { a11yDefaults, type A11yState } from "@/lib/a11y";
@@ -67,6 +68,7 @@ const copy = {
 
 export function A11ySkip() {
   const { lang } = useI18n();
+  if ((usePathname() || "").startsWith("/academy/ar")) return null;
   return (
     <a className="a11y-skip" href="#main-content">
       {copy[lang].skip}
@@ -76,6 +78,7 @@ export function A11ySkip() {
 
 export function A11yWidget() {
   const { lang } = useI18n();
+  const arabic = (usePathname() || "").startsWith("/academy/ar");
   const t = copy[lang];
   const { state, setState, reset, open, setOpen } = useA11y();
   const [pointer, setPointer] = useState({ y: 0 });
@@ -167,6 +170,7 @@ export function A11yWidget() {
   ];
 
   const dirty = JSON.stringify(state) !== JSON.stringify(a11yDefaults);
+  if (arabic) return null;
 
   return (
     <>

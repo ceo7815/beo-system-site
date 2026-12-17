@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ACCESS_LABEL } from "@/lib/academy/access";
-import { aedChargeNote, formatIls } from "@/lib/academy/money";
+import { writeCookieConsent } from "@/lib/cookies";
+import { AED_CHARGE_LINE, aedChargeNote, formatIls } from "@/lib/academy/money";
 import { PriceTag } from "@/components/academy/parts";
 
 export type ApiUser = { id: string; email: string; name: string; role: "student" | "admin" };
@@ -32,18 +33,19 @@ export function AuthLinks() {
       .catch(() => setUser(null));
   }, [pathname]);
   if (user === undefined) return <span className="academy-skel inline-block h-4 w-24" />;
+  const arabic = (pathname || "").startsWith("/academy/ar");
   if (!user) {
     return (
       <>
-        <Link href="/academy/login">כניסה</Link>
-        <Link href="/academy/signup">הרשמה</Link>
+        <Link href={arabic ? "/academy/ar/login" : "/academy/login"}>{arabic ? "دخول" : "כניסה"}</Link>
+        {arabic ? null : <Link href="/academy/signup">הרשמה</Link>}
       </>
     );
   }
   return (
     <>
-      <Link href="/academy/account">האזור האישי</Link>
-      {user.role === "admin" ? <Link href="/academy/admin">ניהול</Link> : null}
+      <Link href={arabic ? "/academy/ar/account" : "/academy/account"}>{arabic ? "دوراتي" : "האזור האישי"}</Link>
+      {user.role === "admin" && !arabic ? <Link href="/academy/admin">ניהול</Link> : null}
     </>
   );
 }
@@ -55,12 +57,15 @@ declare global {
 }
 
 const CONSENT_KEY = "academy_meta_consent";
+const ACADEMY_META_PIXEL_ID = "1538437854869685";
 
 export function hasMetaConsent(): boolean {
   return window.localStorage.getItem(CONSENT_KEY) === "yes";
 }
 
 export function AcademyConsent() {
+  const pathname = usePathname();
+  const arabic = (pathname || "").startsWith("/academy/ar");
   const [choice, setChoice] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -73,20 +78,27 @@ export function AcademyConsent() {
   if (!ready || choice) return null;
   function choose(value: "yes" | "no") {
     window.localStorage.setItem(CONSENT_KEY, value);
+    writeCookieConsent(
+      value === "yes"
+        ? { necessary: true, preferences: true, analytics: true, marketing: true }
+        : { necessary: true, preferences: false, analytics: false, marketing: false },
+    );
     setChoice(value);
     if (value === "yes") window.dispatchEvent(new Event("academy-meta-consent"));
   }
   return (
-    <div className="academy-consent" role="dialog" aria-label="עוגיות מדידה">
-      <p className="leading-7">
-        עוגיות מדידה, כמו פיקסל של Meta, יופעלו רק אם תאשרו. עוגיות ההתחברות נחוצות ואינן תלויות בבחירה הזו.
+    <div className="academy-consent" role="dialog" aria-label={arabic ? "ملفات القياس" : "עוגיות ומדידה"}>
+      <p>
+        {arabic
+          ? "ملفات القياس، ومنها بكسل Meta، تعمل بعد الموافقة. ملفات الدخول تبقى."
+          : "עוגיות ומדידה, כולל פיקסל של Meta, רק אחרי אישור. עוגיות כניסה נשארות."}
       </p>
-      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+      <div className="academy-consent-actions">
         <button className="academy-btn" type="button" onClick={() => choose("yes")}>
-          אישור מדידה
+          {arabic ? "موافقة" : "אישור"}
         </button>
         <button className="academy-btn secondary" type="button" onClick={() => choose("no")}>
-          בלי מדידה
+          {arabic ? "رفض" : "בלי מדידה"}
         </button>
       </div>
     </div>
@@ -108,26 +120,24 @@ function loadPixel(pixelId: string) {
   window.fbq("init", pixelId);
 }
 
+let lastPageView = "";
+let lastViewContent = "";
+
 export function MetaPixel() {
-  const pixelId = process.env.NEXT_PUBLIC_ACADEMY_META_PIXEL_ID || "";
+  const pathname = usePathname();
   useEffect(() => {
-    if (!pixelId) return;
     const send = () => {
       if (!hasMetaConsent()) return;
-      loadPixel(pixelId);
-      const eventId = crypto.randomUUID();
-      window.fbq?.("track", "PageView", {}, { eventID: eventId });
-      void api("/academy/api/meta", {
-        eventName: "PageView",
-        eventId,
-        eventSourceUrl: window.location.href,
-        consent: true,
-      }).catch(() => undefined);
+      const key = `PageView:${window.location.pathname}`;
+      if (lastPageView === key) return;
+      lastPageView = key;
+      loadPixel(ACADEMY_META_PIXEL_ID);
+      window.fbq?.("track", "PageView", {}, { eventID: crypto.randomUUID() });
     };
     send();
     window.addEventListener("academy-meta-consent", send);
     return () => window.removeEventListener("academy-meta-consent", send);
-  }, [pixelId]);
+  }, [pathname]);
   return null;
 }
 
@@ -135,40 +145,40 @@ export function TrackView({
   contentId,
   contentName,
   value,
+  currency = "ILS",
 }: {
   contentId: string;
   contentName: string;
   value: number;
+  currency?: "ILS" | "AED";
 }) {
-  const pixelId = process.env.NEXT_PUBLIC_ACADEMY_META_PIXEL_ID || "";
   useEffect(() => {
-    if (!pixelId) return;
     const send = () => {
       if (!hasMetaConsent()) return;
-      const eventId = crypto.randomUUID();
-      const payload = { content_ids: [contentId], content_name: contentName, content_type: "product", value, currency: "ILS" };
-      window.fbq?.("track", "ViewContent", payload, { eventID: eventId });
-      void api("/academy/api/meta", {
-        eventName: "ViewContent",
-        eventId,
-        eventSourceUrl: window.location.href,
-        value,
-        contentIds: [contentId],
-        contentName,
-        consent: true,
-      }).catch(() => undefined);
+      const key = `ViewContent:${contentId}:${currency}:${value}`;
+      if (lastViewContent === key) return;
+      lastViewContent = key;
+      loadPixel(ACADEMY_META_PIXEL_ID);
+      const payload = { content_ids: [contentId], content_name: contentName, content_type: "product", value, currency };
+      window.fbq?.("track", "ViewContent", payload, { eventID: crypto.randomUUID() });
     };
     send();
     window.addEventListener("academy-meta-consent", send);
     return () => window.removeEventListener("academy-meta-consent", send);
-  }, [contentId, contentName, pixelId, value]);
+  }, [contentId, contentName, currency, value]);
   return null;
 }
 
-export function trackBrowser(name: "InitiateCheckout" | "Purchase", eventId: string, value: number, contentIds: string[]) {
-  const pixelId = process.env.NEXT_PUBLIC_ACADEMY_META_PIXEL_ID || "";
-  if (!pixelId || !hasMetaConsent()) return;
-  window.fbq?.("track", name, { value, currency: "ILS", content_ids: contentIds }, { eventID: eventId });
+export function trackBrowser(
+  name: "InitiateCheckout" | "Purchase",
+  eventId: string,
+  value: number,
+  contentIds: string[],
+  currency: "ILS" | "AED" = "ILS",
+) {
+  if (!hasMetaConsent() || !eventId) return;
+  loadPixel(ACADEMY_META_PIXEL_ID);
+  window.fbq?.("track", name, { value, currency, content_ids: contentIds, content_type: "product" }, { eventID: eventId });
 }
 
 type Catalog = {
@@ -200,7 +210,12 @@ export function LivePrice({
       if (match) setPrice({ priceIls: match.priceIls, compareAtIls: match.compareAtIls });
     });
   }, [slug]);
-  return <PriceTag priceIls={price.priceIls} compareAtIls={price.compareAtIls} size={size} />;
+  return (
+    <div>
+      <PriceTag priceIls={price.priceIls} compareAtIls={price.compareAtIls} size={size} />
+      <p className="mt-1 text-sm leading-6 text-muted">{AED_CHARGE_LINE}</p>
+    </div>
+  );
 }
 
 export function ils(amount: number) {

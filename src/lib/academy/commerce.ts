@@ -3,6 +3,7 @@ import { courses, getCourse } from "./content";
 import { clampInstallments, defaultMaxInstallments, planInstallments } from "./installments";
 import { quotePurchase, type PricedCourse } from "./money";
 import type { MemoryStore } from "./store";
+import { arCoursePriceAed } from "./ar/pricing";
 import { applyUpsellDiscount } from "./sales-copy";
 import { isPaymentTest, PAYMENT_TEST_ILS, PAYMENT_TEST_SLUG, PAYMENT_TEST_TITLE, testProductEnabled } from "./test-product";
 import type { Order, PaymentProviderId, Quote } from "./types";
@@ -34,6 +35,21 @@ export async function maxInstallmentsFor(store: MemoryStore, courseSlugs: string
     }),
   );
   return Math.max(1, Math.min(...values));
+}
+
+function arQuote(slug: string): Quote {
+  const amount = arCoursePriceAed(slug);
+  if (amount == null) throw new Error("price-unset");
+  return {
+    items: [{ kind: "course", slug, title: "وكيل واتساب", unitIls: amount }],
+    courseSlugs: [slug],
+    subtotalIls: amount,
+    discountIls: 0,
+    totalIls: amount,
+    couponCode: null,
+    couponError: null,
+    maxInstallments: 1,
+  };
 }
 
 export async function buildQuote(
@@ -116,6 +132,7 @@ export async function createPendingOrder(
     idempotencyKey?: string;
     installments?: number;
     termsAcceptedAt?: string | null;
+    termsVersion?: string | null;
     marketingOptIn?: boolean;
     metaConsent?: boolean;
     phone?: string;
@@ -128,6 +145,8 @@ export async function createPendingOrder(
     fbp?: string;
     fbc?: string;
     upsell?: boolean;
+    locale?: "he" | "ar";
+    totalAed?: number | null;
   },
 ): Promise<{ order: Order; quote: Quote; reused: boolean }> {
   const key = input.idempotencyKey || randomUUID();
@@ -148,7 +167,10 @@ export async function createPendingOrder(
       },
     };
   }
-  const quote = applyUpsellDiscount(await buildQuote(store, input), Boolean(input.upsell));
+  const quoted = input.locale === "ar"
+    ? arQuote(input.courseSlug || "")
+    : applyUpsellDiscount(await buildQuote(store, input), Boolean(input.upsell));
+  const quote = quoted;
   if (quote.couponError || quote.items.length === 0 || quote.totalIls < 0) {
     throw new Error(quote.couponError || "quote-invalid");
   }
@@ -158,7 +180,6 @@ export async function createPendingOrder(
   const order = await store.createOrder({
     userId: input.userId,
     provider: input.provider,
-    currency: "ILS",
     subtotalIls: quote.subtotalIls,
     discountIls: quote.discountIls,
     totalIls: quote.totalIls,
@@ -171,6 +192,7 @@ export async function createPendingOrder(
     installmentIls: plan.perIls,
     firstInstallmentIls: plan.firstIls,
     termsAcceptedAt: input.termsAcceptedAt ?? null,
+    termsVersion: input.termsVersion ?? null,
     marketingOptIn: Boolean(input.marketingOptIn),
     metaConsent: Boolean(input.metaConsent),
     phone: input.phone || "",
@@ -182,6 +204,9 @@ export async function createPendingOrder(
     fbclid: input.fbclid || "",
     fbp: input.fbp || "",
     fbc: input.fbc || "",
+    locale: input.locale ?? "he",
+    currency: input.locale === "ar" ? "AED" : "ILS",
+    totalAed: input.locale === "ar" ? quote.totalIls : null,
   });
   return { order, quote, reused: false };
 }

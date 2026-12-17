@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { signPayload, verifyPayload } from "./crypto";
+import { academyUrl } from "./public-url";
 import type { Order, PaymentProviderId } from "./types";
 
 const TIMEOUT_MS = 8000;
@@ -214,9 +215,10 @@ export function ziinaFilsForOrder(totalIls: number, allowMinimumFloor: boolean):
 async function startZiina(order: Order, requestUrl: string): Promise<CheckoutStart> {
   const key = process.env.ZIINA_API_KEY || "";
   if (!key) throw new Error("ziina-not-configured");
-  const fils = ziinaFilsForOrder(order.totalIls, order.courseSlugs.includes("payment-test"));
+  void requestUrl;
+  const fils = order.locale === "ar" ? (order.totalAed ?? 0) * 100 : ziinaFilsForOrder(order.totalIls, order.courseSlugs.includes("payment-test"));
   if (fils < ZIINA_MIN_FILS) throw new Error("ziina-amount");
-  const origin = originFrom(requestUrl);
+  const locale = order.locale === "ar" ? "ar" : "he";
   const course = order.courseSlugs[0] || "";
   const response = await fetch(`${ZIINA_API}/payment_intent`, {
     method: "POST",
@@ -225,9 +227,9 @@ async function startZiina(order: Order, requestUrl: string): Promise<CheckoutSta
       amount: fils,
       currency_code: "AED",
       message: order.items.map((item) => item.title).join(", ").slice(0, 200) || "Beo Academy",
-      success_url: `${origin}/academy/thank-you?order=${encodeURIComponent(order.id)}&intent={PAYMENT_INTENT_ID}`,
-      cancel_url: `${origin}/academy/checkout?course=${encodeURIComponent(course)}&canceled=1&intent={PAYMENT_INTENT_ID}`,
-      failure_url: `${origin}/academy/checkout/return?order=${encodeURIComponent(order.id)}&status=failed&intent={PAYMENT_INTENT_ID}`,
+      success_url: academyUrl(`/thank-you?order=${encodeURIComponent(order.id)}&intent={PAYMENT_INTENT_ID}`, locale),
+      cancel_url: academyUrl(`/checkout?course=${encodeURIComponent(course)}&canceled=1&intent={PAYMENT_INTENT_ID}`, locale),
+      failure_url: academyUrl(`/checkout/return?order=${encodeURIComponent(order.id)}&status=failed&intent={PAYMENT_INTENT_ID}`, locale),
       test: process.env.ZIINA_TEST_MODE === "1",
       operation_id: order.id,
     }),

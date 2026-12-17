@@ -395,7 +395,7 @@ export function ReturnScreen() {
     const tick = async () => {
       try {
         await api("/academy/api/payments/ziina/confirm", { orderId: id }).catch(() => undefined);
-        const data = await api<{ order: { status: string; totalIls: number; courseSlugs: string[]; eventId: string } }>(
+        const data = await api<{ order: { id: string; status: string; totalIls: number; totalAed?: number | null; currency?: "ILS" | "AED"; courseSlugs: string[] } }>(
           `/academy/api/orders/${id}`,
         );
         if (stopped) return;
@@ -404,10 +404,12 @@ export function ReturnScreen() {
           setCourses(data.order.courseSlugs);
           setState("paid");
           window.clearInterval(timer);
-          const key = `academy-purchase-${data.order.eventId}`;
+          const key = `academy-purchase-${data.order.id}`;
           if (!sessionStorage.getItem(key)) {
             sessionStorage.setItem(key, "1");
-            trackBrowser("Purchase", data.order.eventId, data.order.totalIls, data.order.courseSlugs);
+            const currency = data.order.currency === "AED" ? "AED" : "ILS";
+            const value = currency === "AED" ? data.order.totalAed ?? 519 : data.order.totalIls;
+            trackBrowser("Purchase", data.order.id, value, data.order.courseSlugs, currency);
           }
           return;
         }

@@ -10,8 +10,10 @@ export function academyPublicBase(): string {
   return "http://127.0.0.1:3456/academy";
 }
 
-export function academyUrl(path = ""): string {
+export function academyUrl(path = "", locale: "he" | "ar" = "he"): string {
   const base = academyPublicBase();
-  if (!path) return base;
-  return `${base}${path.startsWith("/") ? path : `/${path}`}`;
+  const prefix = locale === "ar" ? "/ar" : "";
+  if (!path) return `${base}${prefix}`;
+  const suffix = path.startsWith("/") ? path : `/${path}`;
+  return `${base}${prefix}${suffix}`;
 }

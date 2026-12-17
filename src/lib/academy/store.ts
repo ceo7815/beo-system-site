@@ -304,6 +304,7 @@ export class MemoryStore {
           | "installmentIls"
           | "firstInstallmentIls"
           | "termsAcceptedAt"
+          | "termsVersion"
           | "marketingOptIn"
           | "invoiceUrl"
           | "invoiceProvider"
@@ -319,6 +320,9 @@ export class MemoryStore {
           | "fbclid"
           | "fbp"
           | "fbc"
+          | "locale"
+          | "currency"
+          | "totalAed"
         >
       > & { providerRef?: string },
   ): Promise<Order> {
@@ -328,6 +332,7 @@ export class MemoryStore {
       installmentIls: input.installmentIls ?? input.totalIls,
       firstInstallmentIls: input.firstInstallmentIls ?? input.totalIls,
       termsAcceptedAt: input.termsAcceptedAt ?? null,
+      termsVersion: input.termsVersion ?? null,
       marketingOptIn: input.marketingOptIn ?? false,
       invoiceUrl: input.invoiceUrl ?? null,
       invoiceProvider: input.invoiceProvider ?? null,
@@ -343,6 +348,9 @@ export class MemoryStore {
       fbclid: input.fbclid ?? "",
       fbp: input.fbp ?? "",
       fbc: input.fbc ?? "",
+      locale: input.locale ?? "he",
+      currency: input.currency ?? "ILS",
+      totalAed: input.totalAed ?? null,
       id: randomUUID(),
       status: "pending",
       providerRef: input.providerRef ?? "",
@@ -456,12 +464,18 @@ export class MemoryStore {
    * Records a cancel request. Inside 14 days of purchase, access ends immediately
    * and a refund is due within 14 days of the request. A second call returns the same row.
    */
-  async requestCancellation(userId: string, orderId: string, now = new Date()): Promise<Cancellation> {
+  async requestCancellation(
+    userId: string,
+    orderId: string,
+    now = new Date(),
+    options?: { windowMs?: number; allowRefund?: boolean },
+  ): Promise<Cancellation> {
     const order = this.db.orders.find((row) => row.id === orderId && row.userId === userId);
     if (!order || order.status !== "paid" || !order.paidAt) throw new Error("cancel-not-allowed");
     const existing = this.db.cancellations.find((row) => row.orderId === orderId);
     if (existing) return existing;
-    const within = now.getTime() <= Date.parse(order.paidAt) + REFUND_WINDOW_MS;
+    const windowMs = options?.windowMs ?? REFUND_WINDOW_MS;
+    const within = now.getTime() <= Date.parse(order.paidAt) + windowMs && options?.allowRefund !== false;
     const requestedAt = now.toISOString();
     const row: Cancellation = {
       id: randomUUID(),
@@ -469,7 +483,7 @@ export class MemoryStore {
       orderId,
       requestedAt,
       status: within ? "accepted" : "recorded",
-      refundBy: within ? new Date(now.getTime() + REFUND_WINDOW_MS).toISOString() : null,
+      refundBy: within ? new Date(now.getTime() + windowMs).toISOString() : null,
       note: "",
     };
     if (within) {

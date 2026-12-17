@@ -15,13 +15,16 @@ export function HudMenu() {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
-  const labels = {
-    home: t.navHome,
-    about: t.navAbout,
-    projects: t.navProjects,
-    blog: t.navBlog,
-    contact: t.navContact,
-  } as const;
+  const arabic = pathname.startsWith("/academy/ar");
+  const labels = arabic
+    ? { home: "الرئيسية", about: "من نحن", projects: "الأعمال", blog: "المدونة", contact: "تواصل" }
+    : {
+        home: t.navHome,
+        about: t.navAbout,
+        projects: t.navProjects,
+        blog: t.navBlog,
+        contact: t.navContact,
+      };
 
   useEffect(() => {
     setMounted(true);
@@ -67,7 +70,7 @@ export function HudMenu() {
   const panel = (
     <div className={`hud-menu${open ? " is-open" : ""}`} aria-hidden={!open}>
       <div className="hud-menu-glow" aria-hidden />
-      <nav className="hud-menu-nav" aria-label={t.menu}>
+      <nav className="hud-menu-nav" aria-label={arabic ? "القائمة" : t.menu}>
         {nav.map((item, i) => {
           const label = labels[item.id];
           const active =
@@ -110,7 +113,7 @@ export function HudMenu() {
       <button
         type="button"
         className={`hud-burger${open ? " is-open" : ""}`}
-        aria-label={t.menu}
+        aria-label={arabic ? "القائمة" : t.menu}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
